@@ -1,0 +1,22 @@
+# Built-in defaults. The settings of each environment are in the config folder (see README.md).
+spring:
+  main:
+    web-application-type: none
+    banner-mode: "off"
+    log-startup-info: false
+
+logging:
+  # The file is for Elastic, one JSON object per line. The console is for people reading Control-M output,
+  # so it has no stack traces; those are in the file.
+  structured:
+    format:
+      file: ecs
+    ecs:
+      service:
+        name: report-engine
+        environment: ${report.env}
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} %-5level %msg%n%nopex"
+  level:
+    root: warn
+    com.tx.report: info

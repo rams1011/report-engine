@@ -1,0 +1,10 @@
+# A developer's PC: an in-memory H2 database, filled from demo/policy-data.sql at every run.
+# Needs the demo build: mvn -Pdemo package, or the Maven profile "demo" in IntelliJ.
+report:
+  definitions-folder: ${report.home}/demo/definitions
+  datasources:
+    POLICY_DB:
+      url: "jdbc:h2:mem:policy;MODE=MSSQLServer;INIT=RUNSCRIPT FROM '${report.home}/demo/policy-data.sql'"
+  destinations:
+    DIA_REPORTS:     { folder: "${report.home}/demo/output/dia" }
+    FINANCE_REPORTS: { folder: "${report.home}/demo/output/finance" }

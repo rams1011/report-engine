@@ -1,0 +1,11 @@
+target/
+/logs/
+/output/
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.vscode/
+# Local demo: holds a client report layout
+/demo/

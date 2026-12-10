@@ -1,0 +1,175 @@
+package com.tx.report.definition.yaml;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tx.report.EngineSettings;
+import com.tx.report.definition.ReportDefinition;
+import com.tx.report.definition.ReportDefinitionStore;
+import com.tx.report.parameter.ParameterSource;
+import com.tx.report.parameter.ParameterType;
+import com.tx.report.run.ReportException;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.dataformat.yaml.YAMLMapper;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Stream;
+
+/**
+ * Reads {@code reports/<REPORT_ID>.yaml} from the definitions folder. This is the only class that knows
+ * YAML: it turns the file into a {@link ReportDefinition} and leaves checking its meaning to the engine.
+ */
+@Component
+@ConditionalOnProperty(name = "report.definition-store", havingValue = "yaml", matchIfMissing = true)
+class YamlReportDefinitionStore implements ReportDefinitionStore {
+
+    private static final String EXTENSION = ".yaml";
+    private static final int FORMAT_VERSION = 1;
+    private static final int DEFAULT_TIMEOUT_SECONDS = 300;
+
+    private static final YAMLMapper YAML = YAMLMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .build();
+
+    private final Path folder;
+
+    YamlReportDefinitionStore(EngineSettings settings) {
+        this.folder = settings.requiredDefinitionsFolder().resolve("reports");
+    }
+
+    @Override
+    public ReportDefinition load(String reportId) {
+        Path file = folder.resolve(reportId + EXTENSION);
+        if (!Files.isRegularFile(file)) {
+            throw ReportException.invalid("There is no report " + reportId + ": " + file + " does not exist");
+        }
+        Report report;
+        try {
+            // The version first, so that a newer format is reported as such and not as unknown keys.
+            JsonNode version = YAML.readTree(file.toFile()).path("formatVersion");
+            if (!version.isInt() || version.intValue() != FORMAT_VERSION) {
+                throw ReportException.invalid(file + ": formatVersion must be " + FORMAT_VERSION);
+            }
+            // From the file again, not the tree: values such as 007 must stay as they are written.
+            report = YAML.readValue(file.toFile(), Report.class);
+        } catch (JacksonException unreadable) {
+            String line = unreadable.getLocation() == null ? "" : ", line " + unreadable.getLocation().getLineNr();
+            throw ReportException.invalid(file + line + ": " + unreadable.getOriginalMessage());
+        }
+        return toDefinition(report, file);
+    }
+
+    @Override
+    public List<String> reportIds() {
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.map(file -> file.getFileName().toString())
+                    .filter(name -> name.endsWith(EXTENSION))
+                    .map(name -> name.substring(0, name.length() - EXTENSION.length()))
+                    .sorted().toList();
+        } catch (IOException unreadable) {
+            throw ReportException.invalid("Cannot read the folder " + folder + ": " + unreadable);
+        }
+    }
+
+    private static ReportDefinition toDefinition(Report report, Path file) {
+        List<String> problems = new ArrayList<>();
+        List<ReportDefinition.Parameter> parameters = new ArrayList<>();
+        if (report.parameters != null) {
+            for (Parameter p : report.parameters) {
+                if (p == null) {
+                    problems.add("a parameter is empty");
+                    continue;
+                }
+                parameters.add(new ReportDefinition.Parameter(p.name,
+                        choose(ParameterType.values(), ParameterType::label, p.type, p.name + ": type", problems),
+                        choose(ParameterSource.values(), ParameterSource::label, p.source, p.name + ": source", problems),
+                        Boolean.TRUE.equals(p.multiple), p.min, p.max, p.allowed == null ? List.of() : p.allowed, p.pattern,
+                        Boolean.TRUE.equals(p.required), p.defaultValue, p.value, Boolean.TRUE.equals(p.overridable),
+                        p.expression, p.query, p.datasource));
+            }
+        }
+        List<ReportDefinition.Dataset> datasets = new ArrayList<>();
+        if (report.datasets != null) {
+            for (Map.Entry<String, Dataset> entry : report.datasets.entrySet()) {
+                Dataset d = entry.getValue() == null ? new Dataset(null, null, null) : entry.getValue();
+                datasets.add(new ReportDefinition.Dataset(entry.getKey(), d.query, d.datasource,
+                        d.shape == null ? ReportDefinition.Shape.ROWS : choose(ReportDefinition.Shape.values(),
+                                ReportDefinition.Shape::label, d.shape, "dataset " + entry.getKey() + ": shape", problems)));
+            }
+        }
+        ReportDefinition.Output output = report.output == null ? null : new ReportDefinition.Output(
+                choose(ReportDefinition.OutputType.values(), Enum::name, report.output.type, "output.type", problems),
+                report.output.template, report.output.fileName,
+                report.output.maxRows == null ? ReportDefinition.Output.DEFAULT_MAX_ROWS : report.output.maxRows,
+                report.output.whenEmpty == null ? ReportDefinition.WhenEmpty.PRODUCE : choose(ReportDefinition.WhenEmpty.values(),
+                        Enum::name, report.output.whenEmpty, "output.whenEmpty", problems),
+                textFormats(report.output.textFormats));
+        if (!problems.isEmpty()) {
+            throw ReportException.invalid(file + " has problems", problems);
+        }
+        return new ReportDefinition(report.reportId, report.owner, report.datasource,
+                report.queryTimeoutSeconds == null ? DEFAULT_TIMEOUT_SECONDS : report.queryTimeoutSeconds,
+                Boolean.TRUE.equals(report.snapshot),
+                List.copyOf(parameters), List.copyOf(datasets), output,
+                report.destination == null ? null
+                        : new ReportDefinition.Destination(report.destination.target, report.destination.path));
+    }
+
+    private static ReportDefinition.TextFormats textFormats(TextFormats formats) {
+        ReportDefinition.TextFormats standard = ReportDefinition.TextFormats.DEFAULT;
+        return formats == null ? standard : new ReportDefinition.TextFormats(
+                formats.date == null ? standard.date() : formats.date,
+                formats.dateTime == null ? standard.dateTime() : formats.dateTime,
+                formats.time == null ? standard.time() : formats.time);
+    }
+
+    private static <T> T choose(T[] options, Function<T, String> label, String text, String what, List<String> problems) {
+        for (T option : options) {
+            if (label.apply(option).equals(text)) {
+                return option;
+            }
+        }
+        problems.add(what + (text == null ? " is missing" : " '" + text + "' is not known") + "; use one of "
+                + String.join(", ", Arrays.stream(options).map(label).toList()));
+        return null;
+    }
+
+    // The shape of the file: the names here are the keys people write.
+
+    record Report(Integer formatVersion, String reportId, String owner, String datasource, Integer queryTimeoutSeconds,
+                  Boolean snapshot, List<Parameter> parameters, LinkedHashMap<String, Dataset> datasets, Output output,
+                  Destination destination) {
+    }
+
+    record Parameter(String name, String type, String source, Boolean multiple, BigDecimal min, BigDecimal max,
+                     List<String> allowed, String pattern, Boolean required,
+                     @JsonProperty("default") String defaultValue, String value, Boolean overridable,
+                     String expression, String query, String datasource) {
+    }
+
+    record Dataset(String query, String datasource, String shape) {
+    }
+
+    record Output(String type, String template, String fileName, Integer maxRows, String whenEmpty,
+                  TextFormats textFormats) {
+    }
+
+    record Destination(String target, String path) {
+    }
+
+    record TextFormats(String date, String dateTime, String time) {
+    }
+}

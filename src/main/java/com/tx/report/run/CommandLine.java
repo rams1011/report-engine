@@ -1,0 +1,75 @@
+package com.tx.report.run;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * The {@code --NAME=value} arguments from Control-M. The names in {@link #RESERVED} are for the engine; the
+ * others are the report's input parameters.
+ *
+ * @param checkConfig check the definition of {@code reportId}, or of every report if it is {@code null},
+ *                    instead of producing a report
+ */
+public record CommandLine(String reportId, String controlMOrderId, boolean checkConfig, Map<String, String> inputs,
+                          List<String> problems) {
+
+    private static final String REPORT_ID = "REPORT_ID";
+    private static final String CONTROLM_ORDER_ID = "CONTROLM_ORDER_ID";
+    private static final String CHECK_CONFIG = "CHECK_CONFIG";
+
+    /** Names a report can't use for its own parameters. */
+    public static final Set<String> RESERVED = Set.of(REPORT_ID, CONTROLM_ORDER_ID, CHECK_CONFIG);
+
+    /** Also used in file names, so nothing else is allowed. */
+    private static final Pattern VALID_ID = Pattern.compile("[A-Za-z0-9_-]{1,100}");
+
+    /** @throws ReportException with exit code 3, listing every problem */
+    void requireValid() {
+        if (!problems.isEmpty()) {
+            throw ReportException.invalid("The command line has problems", problems);
+        }
+    }
+
+    /** Never throws: the run's log must be started before problems can be reported. */
+    public static CommandLine parse(String... args) {
+        Map<String, String> values = new LinkedHashMap<>();
+        List<String> problems = new ArrayList<>();
+        for (String arg : args) {
+            int equals = arg.indexOf('=');
+            if (!arg.startsWith("--") || equals < 3) {
+                problems.add("Argument '" + arg + "' is not in the form --NAME=value");
+                continue;
+            }
+            String name = arg.substring(2, equals);
+            if (values.putIfAbsent(name, arg.substring(equals + 1).trim()) != null) {
+                problems.add(name + " is given more than once");
+            }
+        }
+        String check = values.remove(CHECK_CONFIG);
+        boolean checkConfig = "true".equalsIgnoreCase(check);
+        if (check != null && !checkConfig && !"false".equalsIgnoreCase(check)) {
+            problems.add(CHECK_CONFIG + " must be true or false");
+        }
+        String reportId = values.remove(REPORT_ID);
+        if (reportId == null || reportId.isEmpty()) {
+            if (!checkConfig) {
+                problems.add(REPORT_ID + " is required");
+            }
+            reportId = null;
+        } else if (!VALID_ID.matcher(reportId).matches()) {
+            problems.add(REPORT_ID + " '" + reportId + "' may only contain letters, digits, _ and -");
+            reportId = null;
+        }
+        String orderId = values.remove(CONTROLM_ORDER_ID);
+        if (checkConfig && !values.isEmpty()) {
+            problems.add(CHECK_CONFIG + " does not use report parameters; remove " + String.join(", ", values.keySet()));
+        }
+        return new CommandLine(reportId, orderId == null || orderId.isEmpty() ? null : orderId, checkConfig,
+                Collections.unmodifiableMap(values), List.copyOf(problems));
+    }
+}

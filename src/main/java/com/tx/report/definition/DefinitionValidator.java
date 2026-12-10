@@ -1,0 +1,269 @@
+package com.tx.report.definition;
+
+import com.tx.report.definition.ReportDefinition.Dataset;
+import com.tx.report.definition.ReportDefinition.Output;
+import com.tx.report.definition.ReportDefinition.Parameter;
+import com.tx.report.definition.ReportDefinition.TextFormats;
+import com.tx.report.output.FileNamePattern;
+import com.tx.report.output.FolderPattern;
+import com.tx.report.parameter.Expression;
+import com.tx.report.parameter.ParameterSource;
+import com.tx.report.parameter.ParameterType;
+import com.tx.report.parameter.ParameterValue;
+import com.tx.report.parameter.SystemValue;
+import com.tx.report.run.CommandLine;
+import com.tx.report.run.ReportException;
+import org.springframework.stereotype.Component;
+
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+
+/** Checks a definition before anything is queried. Works on the model, so it applies to every store. */
+@Component
+public class DefinitionValidator {
+
+    /** Names are used in SQL, in templates and on the command line. */
+    private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+
+    private static final int EXCEL_ROWS = 1_048_576;
+
+    private static final Set<ParameterSource> MULTIPLE =
+            Set.of(ParameterSource.INPUT, ParameterSource.FIXED, ParameterSource.ENVIRONMENT);
+
+    private final ResourceStore resources;
+
+    public DefinitionValidator(ResourceStore resources) {
+        this.resources = resources;
+    }
+
+    /** @throws ReportException with exit code 3, listing every problem */
+    public void validate(String requestedId, ReportDefinition report) {
+        List<String> problems = new ArrayList<>();
+        if (!requestedId.equals(report.reportId())) {
+            problems.add("reportId is '" + report.reportId() + "', expected '" + requestedId + "'");
+        }
+        if (isBlank(report.owner())) {
+            problems.add("owner is missing");
+        }
+        if (isBlank(report.datasource())) {
+            problems.add("datasource is missing");
+        }
+        if (report.queryTimeoutSeconds() < 1) {
+            problems.add("queryTimeoutSeconds must be at least 1");
+        }
+        Set<String> names = new HashSet<>();
+        Map<String, Parameter> parameters = new LinkedHashMap<>();
+        for (Parameter parameter : report.parameters()) {
+            if (checkName("parameter", parameter.name(), names, problems)) {
+                checkParameter(parameter, parameters, problems);
+                parameters.put(parameter.name(), parameter);
+            }
+        }
+        if (report.datasets().isEmpty()) {
+            problems.add("datasets is missing");
+        }
+        for (Dataset dataset : report.datasets()) {
+            if (checkName("dataset", dataset.name(), names, problems)) {
+                checkQuery("dataset " + dataset.name(), dataset.query(), parameters.keySet(), problems);
+            }
+        }
+        if (report.output() == null) {
+            problems.add("output is missing");
+        } else {
+            checkOutput(report.output(), parameters, problems);
+        }
+        if (report.destination() == null || isBlank(report.destination().target())) {
+            problems.add("destination.target is missing; it names the folder for the report's file");
+        } else {
+            for (String problem : new FolderPattern(report.destination().path()).problems(parameters)) {
+                problems.add("destination.path: " + problem);
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw ReportException.invalid("The definition of " + requestedId + " has problems", problems);
+        }
+    }
+
+    /** Templates ignore case, so names that differ only in case would hide each other. */
+    private static boolean checkName(String kind, String name, Set<String> names, List<String> problems) {
+        if (name == null || !NAME.matcher(name).matches()) {
+            problems.add(kind + " name '" + name + "' must consist of letters, digits and _, and not start with a digit");
+            return false;
+        }
+        if (CommandLine.RESERVED.contains(name.toUpperCase(Locale.ROOT))) {
+            problems.add(name + " is used by the engine itself; choose another name");
+            return false;
+        }
+        if (!names.add(name.toLowerCase(Locale.ROOT))) {
+            problems.add("the name " + name + " is used more than once");
+            return false;
+        }
+        return true;
+    }
+
+    private void checkParameter(Parameter p, Map<String, Parameter> earlier, List<String> problems) {
+        ParameterSource source = p.source();
+        if ((p.required() || p.defaultValue() != null) && source != ParameterSource.INPUT) {
+            problems.add(p.name() + ": required and default are only for source input");
+        }
+        if (p.value() != null && source != ParameterSource.FIXED) {
+            problems.add(p.name() + ": value is only for source fixed");
+        }
+        if (p.expression() != null && source != ParameterSource.DERIVED) {
+            problems.add(p.name() + ": expression is only for source derived");
+        }
+        if (p.overridable() && source != ParameterSource.FIXED) {
+            problems.add(p.name() + ": overridable is only for source fixed");
+        }
+        if ((p.query() != null || p.datasource() != null) && source != ParameterSource.LOOKUP) {
+            problems.add(p.name() + ": query and datasource are only for source lookup");
+        }
+        if (p.multiple() && !MULTIPLE.contains(source)) {
+            problems.add(p.name() + ": multiple is only for the sources input, fixed and environment");
+        }
+        checkRules(p, problems);
+        switch (source) {
+            case INPUT -> {
+                if (p.defaultValue() != null) {
+                    collect(p, problems, () -> ParameterValue.parse(p, p.defaultValue()));
+                } else if (p.multiple() && !p.required()) {
+                    // IN (NULL) finds nothing: the report would be empty without any error.
+                    problems.add(p.name() + ": a parameter with several values must be required or have a default");
+                }
+            }
+            case FIXED -> {
+                if (p.value() == null) {
+                    problems.add(p.name() + ": value is missing");
+                } else {
+                    collect(p, problems, () -> ParameterValue.parse(p, p.value()));
+                }
+            }
+            case SYSTEM -> SystemValue.find(p.name()).ifPresentOrElse(value -> {
+                if (value.type() != p.type()) {
+                    problems.add(p.name() + ": type must be " + value.type().label());
+                }
+            }, () -> problems.add(p.name() + " is not a system value; use one of " + SystemValue.names()));
+            case DERIVED -> checkExpression(p, earlier, problems);
+            case LOOKUP -> checkQuery(p.name(), p.query(), earlier.keySet(), problems);
+            case ENVIRONMENT -> {
+                // Its value belongs to the server, not to the definition.
+            }
+        }
+    }
+
+    private static void checkRules(Parameter p, List<String> problems) {
+        if ((p.min() != null || p.max() != null) && !p.type().isNumber()) {
+            problems.add(p.name() + ": min and max are only for numbers");
+        }
+        if (p.min() != null && p.max() != null && p.min().compareTo(p.max()) > 0) {
+            problems.add(p.name() + ": min is greater than max");
+        }
+        for (String allowed : p.allowed()) {
+            if (isBlank(allowed)) {
+                problems.add(p.name() + ": allowed has an empty value");
+            } else {
+                collect(p, problems, () -> p.type().parse(allowed));
+            }
+        }
+        if (p.pattern() != null) {
+            if (p.type() != ParameterType.STRING) {
+                problems.add(p.name() + ": pattern is only for type String");
+            }
+            collect(p, problems, () -> Pattern.compile(p.pattern()));
+        }
+    }
+
+    private static void collect(Parameter parameter, List<String> problems, Runnable check) {
+        try {
+            check.run();
+        } catch (IllegalArgumentException invalid) {
+            problems.add(parameter.name() + ": " + invalid.getMessage());
+        }
+    }
+
+    private static void checkExpression(Parameter parameter, Map<String, Parameter> earlier, List<String> problems) {
+        if (isBlank(parameter.expression())) {
+            problems.add(parameter.name() + ": expression is missing");
+            return;
+        }
+        collect(parameter, problems, () -> {
+            Expression expression = Expression.parse(parameter.expression());
+            Map<String, Object> samples = new LinkedHashMap<>();
+            for (String used : expression.parameters()) {
+                if (!earlier.containsKey(used)) {
+                    throw new IllegalArgumentException(used + " is not a parameter defined above it");
+                }
+                samples.put(used, ParameterValue.sample(earlier.get(used)));
+            }
+            Object result = expression.evaluate(samples);
+            if (!parameter.type().accepts(result)) {
+                throw new IllegalArgumentException(parameter.expression() + " does not give a " + parameter.type().label());
+            }
+        });
+    }
+
+    private void checkQuery(String what, String query, Set<String> parameters, List<String> problems) {
+        String content = read(query, what + ": query", resources::readText, problems);
+        if (content == null) {
+            return;
+        }
+        SqlText sql = new SqlText(content);
+        sql.problem().ifPresent(problem -> problems.add(query + " " + problem));
+        for (String used : sql.parameters()) {
+            if (!parameters.contains(used)) {
+                problems.add(query + " uses :" + used + ", which is not a parameter"
+                        + (what.startsWith("dataset ") ? "" : " defined above " + what));
+            }
+        }
+    }
+
+    private void checkOutput(Output output, Map<String, Parameter> parameters, List<String> problems) {
+        read(output.template(), "output.template", resources::read, problems);
+        if (isBlank(output.fileName())) {
+            problems.add("output.fileName is missing");
+        } else {
+            for (String problem : new FileNamePattern(output.fileName()).problems(parameters)) {
+                problems.add("output.fileName: " + problem);
+            }
+            if (!output.fileName().endsWith(".xlsx")) {
+                problems.add("output.fileName must end with .xlsx");
+            }
+        }
+        if (output.maxRows() < 1 || output.maxRows() > EXCEL_ROWS) {
+            problems.add("output.maxRows must be from 1 to " + EXCEL_ROWS + ", the most that fit on an Excel sheet");
+        }
+        TextFormats formats = output.textFormats();
+        for (String pattern : List.of(formats.date(), formats.dateTime(), formats.time())) {
+            try {
+                DateTimeFormatter.ofPattern(pattern);
+            } catch (IllegalArgumentException invalid) {
+                problems.add("output.textFormats: '" + pattern + "' is not a date pattern");
+            }
+        }
+    }
+
+    private static <T> T read(String name, String what, Function<String, T> reader, List<String> problems) {
+        if (isBlank(name)) {
+            problems.add(what + " is missing");
+            return null;
+        }
+        try {
+            return reader.apply(name);
+        } catch (ReportException missing) {
+            problems.add(what + ": " + missing.getMessage());
+            return null;
+        }
+    }
+
+    private static boolean isBlank(String text) {
+        return text == null || text.isBlank();
+    }
+}

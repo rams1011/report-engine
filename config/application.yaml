@@ -1,0 +1,4 @@
+# Settings that are the same in every environment. What differs is in application-<environment>.yaml,
+# chosen by the environment variable REPORT_ENV on each server.
+report:
+  definitions-folder: ${report.home}/definitions

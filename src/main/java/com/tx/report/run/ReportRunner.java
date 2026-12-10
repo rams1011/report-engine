@@ -1,0 +1,158 @@
+package com.tx.report.run;
+
+import com.tx.report.EngineSettings;
+import com.tx.report.data.DataSourceProvider;
+import com.tx.report.data.DatasetReader;
+import com.tx.report.data.ReportConnections;
+import com.tx.report.definition.DefinitionValidator;
+import com.tx.report.definition.ReportDefinition;
+import com.tx.report.definition.ReportDefinition.Shape;
+import com.tx.report.definition.ReportDefinitionStore;
+import com.tx.report.definition.ResourceStore;
+import com.tx.report.output.Destinations;
+import com.tx.report.output.FileNamePattern;
+import com.tx.report.output.ReportWriter;
+import com.tx.report.parameter.ParameterResolver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** One run of a report: prepare, query each dataset, write the file. */
+@Component
+public class ReportRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(ReportRunner.class);
+
+    private final String environment;
+    private final ReportDefinitionStore definitions;
+    private final DefinitionValidator validator;
+    private final ResourceStore resources;
+    private final ParameterResolver parameters;
+    private final DataSourceProvider dataSources;
+    private final ReportConnections connections;
+    private final DatasetReader datasets;
+    private final List<ReportWriter> writers;
+    private final Destinations destinations;
+
+    ReportRunner(ReportDefinitionStore definitions, DefinitionValidator validator, ResourceStore resources,
+                 ParameterResolver parameters, DataSourceProvider dataSources, ReportConnections connections,
+                 DatasetReader datasets, List<ReportWriter> writers, Destinations destinations, EngineSettings settings) {
+        this.definitions = definitions;
+        this.validator = validator;
+        this.resources = resources;
+        this.parameters = parameters;
+        this.dataSources = dataSources;
+        this.connections = connections;
+        this.datasets = datasets;
+        this.writers = writers;
+        this.destinations = destinations;
+        this.environment = settings.env();
+    }
+
+    private record Prepared(ReportDefinition report, Map<String, Object> values, Path folder, String fileName) {
+    }
+
+    /** @throws ReportException if the report was not produced, unless it may be skipped without data */
+    public void run(CommandLine commandLine, String traceId) {
+        long started = System.nanoTime();
+        log.info("Report {} started in environment {} (trace ID {})", commandLine.reportId(), environment, traceId);
+        Prepared run = RunLog.step("prepare", () -> prepare(commandLine));
+
+        Map<String, List<Map<String, Object>>> data = query(run);
+        connections.release();
+        if (isEmpty(run.report(), data)) {
+            switch (run.report().output().whenEmpty()) {
+                case PRODUCE -> log.info("There is no data; the file is written without it");
+                case SKIP -> {
+                    log.info("Report {} finished in {} s: there is no data, so no file was written",
+                            commandLine.reportId(), seconds(started));
+                    return;
+                }
+                case FAIL -> throw new ReportException(ExitCode.REPORT_FAILURE,
+                        "There is no data, and output.whenEmpty is FAIL", null);
+            }
+        }
+        requireSingleRows(run.report(), data);
+        Path file = RunLog.step("write", () -> write(run, data));
+        log.info("Report {} finished in {} s: {}", commandLine.reportId(), seconds(started), file);
+    }
+
+    private Prepared prepare(CommandLine commandLine) {
+        commandLine.requireValid();
+        ReportDefinition report = definitions.load(commandLine.reportId());
+        validator.validate(commandLine.reportId(), report);
+        // Every name is looked up before the first query runs, which may be a lookup.
+        destinations.require(report.destination().target());
+        report.datasources().forEach(name -> dataSources.get(name, report.reportId()));
+        Map<String, Object> values = parameters.resolve(report, commandLine.inputs(),
+                LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
+        try {
+            return new Prepared(report, values, destinations.folder(report.destination(), values),
+                    new FileNamePattern(report.output().fileName()).fill(values));
+        } catch (IllegalArgumentException invalid) {
+            throw ReportException.invalid(invalid.getMessage());
+        }
+    }
+
+    /** All datasets in their order, stopping as soon as they have too many rows together. */
+    private Map<String, List<Map<String, Object>>> query(Prepared run) {
+        Map<String, List<Map<String, Object>>> data = new LinkedHashMap<>();
+        int rowsLeft = run.report().output().maxRows();
+        for (ReportDefinition.Dataset dataset : run.report().datasets()) {
+            int limit = rowsLeft;
+            List<Map<String, Object>> rows = RunLog.step("query " + dataset.name(), () -> query(run, dataset, limit));
+            data.put(dataset.name(), rows);
+            rowsLeft -= dataset.shape() == Shape.ROWS ? rows.size() : 0;
+        }
+        return data;
+    }
+
+    /** A total is a row even without data, so single rows only count if the report has nothing else. */
+    private static boolean isEmpty(ReportDefinition report, Map<String, List<Map<String, Object>>> data) {
+        boolean onlySingleRows = report.datasets().stream().allMatch(dataset -> dataset.shape() == Shape.ROW);
+        return report.datasets().stream().filter(dataset -> onlySingleRows || dataset.shape() == Shape.ROWS)
+                .allMatch(dataset -> data.get(dataset.name()).isEmpty());
+    }
+
+    private static void requireSingleRows(ReportDefinition report, Map<String, List<Map<String, Object>>> data) {
+        for (ReportDefinition.Dataset dataset : report.datasets()) {
+            if (dataset.shape() == Shape.ROW && data.get(dataset.name()).isEmpty()) {
+                throw new ReportException(ExitCode.REPORT_FAILURE,
+                        "Dataset " + dataset.name() + " must give one row (shape: row), but gave none", null);
+            }
+        }
+    }
+
+    private List<Map<String, Object>> query(Prepared run, ReportDefinition.Dataset dataset, int rowsLeft) {
+        long started = System.nanoTime();
+        String sql = resources.readText(dataset.query());
+        boolean single = dataset.shape() == Shape.ROW;
+        String tooMany = single ? "Dataset " + dataset.name() + " must give one row (shape: row), but gave several"
+                : "The report has more than " + run.report().output().maxRows() + " rows (output.maxRows), reached in dataset "
+                + dataset.name();
+        List<Map<String, Object>> rows = datasets.read(connections.get(run.report().datasourceOf(dataset), run.report()),
+                "dataset " + dataset.name(), sql, run.values(), run.report().queryTimeoutSeconds(), single ? 1 : rowsLeft, tooMany);
+        log.info("Dataset {}: {} rows in {} s", dataset.name(), rows.size(), seconds(started));
+        return rows;
+    }
+
+    private Path write(Prepared run, Map<String, List<Map<String, Object>>> data) {
+        long started = System.nanoTime();
+        ReportWriter writer = ReportWriter.of(writers, run.report().output().type());
+        Path file = destinations.write(run.folder(), run.fileName(), out -> writer.write(run.report(), run.values(), data, out));
+        log.info("File written in {} s", seconds(started));
+        return file;
+    }
+
+    private static String seconds(long startedNanos) {
+        return String.format(Locale.ROOT, "%.1f", (System.nanoTime() - startedNanos) / 1e9);
+    }
+}

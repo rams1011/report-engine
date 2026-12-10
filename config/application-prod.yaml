@@ -1,0 +1,8 @@
+# PROD. TODO: replace the server name, database name and folders.
+report:
+  datasources:                  # the names are used in report definitions and are the same in every environment
+    POLICY_DB:
+      url: "jdbc:sqlserver://TODO-PROD-SERVER;databaseName=TODO;integratedSecurity=true"
+  destinations:                 # complete paths: D:/folder or //server/share/folder
+    DIA_REPORTS:     { folder: "D:/reports/prod/dia" }
+    FINANCE_REPORTS: { folder: "D:/reports/prod/finance" }

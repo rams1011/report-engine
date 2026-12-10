@@ -1,0 +1,103 @@
+package com.tx.report.output;
+
+import com.tx.report.definition.ReportDefinition.Parameter;
+import com.tx.report.parameter.ParameterType;
+
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * A file name with parameters: {@code {NAME}}, or {@code {NAME:format}} with a date pattern for dates
+ * ({@code {RUN_TIMESTAMP:yyyyMMdd}}) or zeros for numbers ({@code {REPORT_MONTH:00}}).
+ */
+public final class FileNamePattern {
+
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{([^{}:]*)(?::([^{}]*))?}");
+    /** Not allowed in a Windows file name; the slashes also keep a value from changing the folder. */
+    private static final Pattern FORBIDDEN = Pattern.compile("[\\\\/:*?\"<>|\\p{Cntrl}]");
+
+    private final String pattern;
+
+    public FileNamePattern(String pattern) {
+        this.pattern = pattern;
+    }
+
+    /** What is wrong with the pattern itself, given the report's parameters. */
+    public List<String> problems(Map<String, Parameter> parameters) {
+        List<String> problems = new ArrayList<>();
+        Matcher matcher = PLACEHOLDER.matcher(pattern);
+        while (matcher.find()) {
+            Parameter parameter = parameters.get(matcher.group(1));
+            String format = matcher.group(2);
+            if (parameter == null) {
+                problems.add("{" + matcher.group(1) + "} is not a parameter");
+            } else if (parameter.multiple()) {
+                problems.add(parameter.name() + " has several values; use a derived parameter with join(" + parameter.name() + ", '-')");
+            } else if (format != null && !isValid(format, parameter.type())) {
+                problems.add("'" + format + "' is not a format for " + parameter.name() + " (" + parameter.type().label() + ")");
+            }
+        }
+        String fixed = PLACEHOLDER.matcher(pattern).replaceAll("");
+        if (FORBIDDEN.matcher(fixed).find() || fixed.contains("{") || fixed.contains("}")) {
+            problems.add("'" + pattern + "' contains characters that are not allowed in a file or folder name");
+        }
+        return problems;
+    }
+
+    private static boolean isValid(String format, ParameterType type) {
+        if (type.isNumber()) {
+            return format.matches("0+");
+        }
+        if (!type.isDate()) {
+            return false;
+        }
+        try {
+            LocalDateTime example = LocalDateTime.of(2026, 1, 2, 3, 4, 5);
+            DateTimeFormatter.ofPattern(format).format(type == ParameterType.LOCAL_DATE ? example.toLocalDate() : example);
+            return true;
+        } catch (RuntimeException invalid) {
+            return false;
+        }
+    }
+
+    /** @throws IllegalArgumentException if a value is missing or has characters a file name can't contain */
+    public String fill(Map<String, Object> values) {
+        Matcher matcher = PLACEHOLDER.matcher(pattern);
+        StringBuilder name = new StringBuilder();
+        while (matcher.find()) {
+            Object value = values.get(matcher.group(1));
+            if (value == null) {
+                throw new IllegalArgumentException(matcher.group(1) + " has no value, but the file or folder name needs it");
+            }
+            String text = text(value, matcher.group(2));
+            if (FORBIDDEN.matcher(text).find()) {
+                throw new IllegalArgumentException(matcher.group(1) + " '" + text
+                        + "' contains characters that are not allowed in a file or folder name");
+            }
+            matcher.appendReplacement(name, Matcher.quoteReplacement(text));
+        }
+        return matcher.appendTail(name).toString();
+    }
+
+    private static String text(Object value, String format) {
+        if (value instanceof LocalDateTime dateTime) {
+            return DateTimeFormatter.ofPattern(format == null ? "yyyyMMddHHmmss" : format).format(dateTime);
+        }
+        if (value instanceof LocalDate date) {
+            return DateTimeFormatter.ofPattern(format == null ? "yyyyMMdd" : format).format(date);
+        }
+        if (value instanceof Number && format != null) {
+            return new DecimalFormat(format, DecimalFormatSymbols.getInstance(Locale.ROOT)).format(value);
+        }
+        return String.valueOf(value);
+    }
+}
