@@ -12,6 +12,7 @@ import com.tx.report.definition.ResourceStore;
 import com.tx.report.output.Destinations;
 import com.tx.report.output.FileNamePattern;
 import com.tx.report.output.ReportWriter;
+import com.tx.report.parameter.ParameterLog;
 import com.tx.report.parameter.ParameterResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +23,6 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /** One run of a report: prepare, query each dataset, write the file. */
@@ -64,6 +64,8 @@ public class ReportRunner {
     public void run(CommandLine commandLine, String traceId) {
         long started = System.nanoTime();
         log.info("Report {} started in environment {} (trace ID {})", commandLine.reportId(), environment, traceId);
+        log.info("Running as {} on {} with Java {}. Settings and logs are in {}", System.getProperty("user.name"),
+                System.getenv().getOrDefault("COMPUTERNAME", "this computer"), Runtime.version(), System.getProperty("report.home"));
         Prepared run = RunLog.step("prepare", () -> prepare(commandLine));
 
         Map<String, List<Map<String, Object>>> data = query(run);
@@ -73,7 +75,7 @@ public class ReportRunner {
                 case PRODUCE -> log.info("There is no data; the file is written without it");
                 case SKIP -> {
                     log.info("Report {} finished in {} s: there is no data, so no file was written",
-                            commandLine.reportId(), seconds(started));
+                            commandLine.reportId(), RunLog.seconds(started));
                     return;
                 }
                 case FAIL -> throw new ReportException(ExitCode.REPORT_FAILURE,
@@ -82,18 +84,20 @@ public class ReportRunner {
         }
         requireSingleRows(run.report(), data);
         Path file = RunLog.step("write", () -> write(run, data));
-        log.info("Report {} finished in {} s: {}", commandLine.reportId(), seconds(started), file);
+        log.info("Report {} finished in {} s: {}", commandLine.reportId(), RunLog.seconds(started), file);
     }
 
     private Prepared prepare(CommandLine commandLine) {
         commandLine.requireValid();
         ReportDefinition report = definitions.load(commandLine.reportId());
         validator.validate(commandLine.reportId(), report);
+        log.info("Inputs: {}", ParameterLog.inputs(report, commandLine.inputs()));
         // Every name is looked up before the first query runs, which may be a lookup.
         destinations.require(report.destination().target());
         report.datasources().forEach(name -> dataSources.get(name, report.reportId()));
         Map<String, Object> values = parameters.resolve(report, commandLine.inputs(),
                 LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
+        log.info("Parameters:{}", values.isEmpty() ? " none" : ParameterLog.all(report, values));
         try {
             return new Prepared(report, values, destinations.folder(report.destination(), values),
                     new FileNamePattern(report.output().fileName()).fill(values));
@@ -132,27 +136,21 @@ public class ReportRunner {
     }
 
     private List<Map<String, Object>> query(Prepared run, ReportDefinition.Dataset dataset, int rowsLeft) {
-        long started = System.nanoTime();
-        String sql = resources.readText(dataset.query());
         boolean single = dataset.shape() == Shape.ROW;
         String tooMany = single ? "Dataset " + dataset.name() + " must give one row (shape: row), but gave several"
                 : "The report has more than " + run.report().output().maxRows() + " rows (output.maxRows), reached in dataset "
                 + dataset.name();
-        List<Map<String, Object>> rows = datasets.read(connections.get(run.report().datasourceOf(dataset), run.report()),
-                "dataset " + dataset.name(), sql, run.values(), run.report().queryTimeoutSeconds(), single ? 1 : rowsLeft, tooMany);
-        log.info("Dataset {}: {} rows in {} s", dataset.name(), rows.size(), seconds(started));
-        return rows;
+        return datasets.read(new DatasetReader.Query(run.report(), "dataset " + dataset.name(), run.report().datasourceOf(dataset),
+                dataset.query(), resources.readText(dataset.query()), run.values()), single ? 1 : rowsLeft, tooMany);
     }
 
     private Path write(Prepared run, Map<String, List<Map<String, Object>>> data) {
         long started = System.nanoTime();
         ReportWriter writer = ReportWriter.of(writers, run.report().output().type());
+        log.info("Writing {} from template {} to destination {} ({})", run.fileName(), run.report().output().template(),
+                run.report().destination().target(), run.folder());
         Path file = destinations.write(run.folder(), run.fileName(), out -> writer.write(run.report(), run.values(), data, out));
-        log.info("File written in {} s", seconds(started));
+        log.info("File written in {} s, {} KB", RunLog.seconds(started), (file.toFile().length() + 1023) / 1024);
         return file;
-    }
-
-    private static String seconds(long startedNanos) {
-        return String.format(Locale.ROOT, "%.1f", (System.nanoTime() - startedNanos) / 1e9);
     }
 }

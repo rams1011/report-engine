@@ -64,6 +64,8 @@ class ConfigurationCheckTest extends EngineFixture {
             "target: SALES_REPORTS     | path: x                                       | destination.target is missing",
             "target: SALES_REPORTS     | 'target: SALES_REPORTS, path: ../x'           | destination.path: '..' is not a folder name",
             "target: SALES_REPORTS     | 'target: SALES_REPORTS, path: \"a/{B}\"'      | destination.path: {B} is not a parameter",
+            "max: 2100                 | 'max: 2100, sensitive: true'                  | PERIOD_START: uses REPORT_YEAR, which is sensitive",
+            "max: 2100                 | 'max: 2100, sensitive: true'                  | REPORT_YEAR is sensitive and can't be part of a file or folder name",
             "datasource: SALES_DB      | datasource: OTHER_DB                          | OTHER_DB"})
     void findsMistakesInADefinition(String original, String replacement, String message, CapturedOutput console) throws Exception {
         String changed = DEFINITION.replace(original, replacement);

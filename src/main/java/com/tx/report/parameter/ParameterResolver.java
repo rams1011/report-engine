@@ -67,7 +67,8 @@ public class ParameterResolver {
                     case LOOKUP -> withLookups ? lookup(report, parameter, values) : null;
                 };
             } catch (IllegalArgumentException invalid) {
-                problems.add(parameter.name() + ": " + invalid.getMessage());
+                problems.add(parameter.name() + ": " + (parameter.sensitive() && hasValue(parameter, inputs)
+                        ? ParameterValue.HIDDEN_PROBLEM : invalid.getMessage()));
             }
             values.put(parameter.name(), value);
         }
@@ -77,6 +78,16 @@ public class ParameterResolver {
     /** An empty value counts as missing: Control-M passes {@code --NAME=} for a variable without a value. */
     private static boolean isMissing(String text) {
         return text == null || text.isBlank();
+    }
+
+    /** Whether a message about the parameter could contain its value; without one, "is required" is safe to show. */
+    private boolean hasValue(Parameter parameter, Map<String, String> inputs) {
+        return switch (parameter.source()) {
+            case INPUT -> !isMissing(inputs.get(parameter.name())) || parameter.defaultValue() != null;
+            case ENVIRONMENT -> !isMissing(settings.parameters().get(parameter.name()));
+            case LOOKUP -> false; // what a query finds is hidden in lookup()
+            default -> true;
+        };
     }
 
     private static Object input(Parameter parameter, String text) {
@@ -113,6 +124,10 @@ public class ParameterResolver {
 
     private Object lookup(ReportDefinition report, Parameter parameter, Map<String, Object> earlier) {
         Object found = lookups.find(report, parameter, Collections.unmodifiableMap(earlier));
-        return ParameterValue.check(parameter, parameter.type().convert(found));
+        try {
+            return ParameterValue.check(parameter, parameter.type().convert(found));
+        } catch (IllegalArgumentException invalid) {
+            throw parameter.sensitive() ? new IllegalArgumentException(ParameterValue.HIDDEN_PROBLEM) : invalid;
+        }
     }
 }

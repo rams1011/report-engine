@@ -13,6 +13,9 @@ public final class ParameterValue {
     /** SQL Server allows about 2,100 values in one query; this leaves room for the other parameters. */
     static final int MAX_LIST = 2_000;
 
+    /** Instead of any message that could contain the value of a sensitive parameter. */
+    public static final String HIDDEN_PROBLEM = "its value is not valid (hidden because the parameter is sensitive)";
+
     private ParameterValue() {
     }
 

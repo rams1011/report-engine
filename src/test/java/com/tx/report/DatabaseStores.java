@@ -43,7 +43,7 @@ final class DatabaseStores {
         public ReportDefinition load(String reportId) {
             List<Parameter> parameters = database().query("SELECT * FROM report_parameter WHERE report_id = ? ORDER BY position",
                     (row, i) -> new Parameter(row.getString("name"), ParameterType.valueOf(row.getString("type")),
-                            ParameterSource.valueOf(row.getString("source")), row.getBoolean("multiple"), null, null, List.of(), null,
+                            ParameterSource.valueOf(row.getString("source")), row.getBoolean("multiple"), false, null, null, List.of(), null,
                             row.getBoolean("required"), null, row.getString("fixed_value"), false, row.getString("expression"),
                             row.getString("query"), null), reportId);
             List<Dataset> datasets = database().query("SELECT * FROM report_dataset WHERE report_id = ? ORDER BY position",

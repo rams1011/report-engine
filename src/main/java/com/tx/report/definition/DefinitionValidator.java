@@ -133,7 +133,7 @@ public class DefinitionValidator {
         switch (source) {
             case INPUT -> {
                 if (p.defaultValue() != null) {
-                    collect(p, problems, () -> ParameterValue.parse(p, p.defaultValue()));
+                    checkValue(p, p.defaultValue(), problems);
                 } else if (p.multiple() && !p.required()) {
                     // IN (NULL) finds nothing: the report would be empty without any error.
                     problems.add(p.name() + ": a parameter with several values must be required or have a default");
@@ -143,7 +143,7 @@ public class DefinitionValidator {
                 if (p.value() == null) {
                     problems.add(p.name() + ": value is missing");
                 } else {
-                    collect(p, problems, () -> ParameterValue.parse(p, p.value()));
+                    checkValue(p, p.value(), problems);
                 }
             }
             case SYSTEM -> SystemValue.find(p.name()).ifPresentOrElse(value -> {
@@ -181,6 +181,14 @@ public class DefinitionValidator {
         }
     }
 
+    private static void checkValue(Parameter parameter, String text, List<String> problems) {
+        try {
+            ParameterValue.parse(parameter, text);
+        } catch (IllegalArgumentException invalid) {
+            problems.add(parameter.name() + ": " + (parameter.sensitive() ? ParameterValue.HIDDEN_PROBLEM : invalid.getMessage()));
+        }
+    }
+
     private static void collect(Parameter parameter, List<String> problems, Runnable check) {
         try {
             check.run();
@@ -200,6 +208,9 @@ public class DefinitionValidator {
             for (String used : expression.parameters()) {
                 if (!earlier.containsKey(used)) {
                     throw new IllegalArgumentException(used + " is not a parameter defined above it");
+                }
+                if (earlier.get(used).sensitive() && !parameter.sensitive()) {
+                    throw new IllegalArgumentException("uses " + used + ", which is sensitive; add sensitive: true here too");
                 }
                 samples.put(used, ParameterValue.sample(earlier.get(used)));
             }

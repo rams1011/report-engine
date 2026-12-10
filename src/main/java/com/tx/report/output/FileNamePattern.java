@@ -40,6 +40,8 @@ public final class FileNamePattern {
             String format = matcher.group(2);
             if (parameter == null) {
                 problems.add("{" + matcher.group(1) + "} is not a parameter");
+            } else if (parameter.sensitive()) {
+                problems.add(parameter.name() + " is sensitive and can't be part of a file or folder name");
             } else if (parameter.multiple()) {
                 problems.add(parameter.name() + " has several values; use a derived parameter with join(" + parameter.name() + ", '-')");
             } else if (format != null && !isValid(format, parameter.type())) {

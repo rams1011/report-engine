@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * Checks on a report's SQL. They catch mistakes early; what really protects a database is that the
  * engine's login may only read.
  */
-final class SqlText {
+public final class SqlText {
 
     /** Comments, 'text', "names" and [names]: nothing in them is SQL code. */
     private static final Pattern NOT_CODE = Pattern.compile(
@@ -24,12 +24,12 @@ final class SqlText {
 
     private final String code;
 
-    SqlText(String sql) {
+    public SqlText(String sql) {
         this.code = NOT_CODE.matcher(sql).replaceAll(" ").strip();
     }
 
     /** The names written as {@code :NAME}. */
-    Set<String> parameters() {
+    public Set<String> parameters() {
         Set<String> names = new LinkedHashSet<>();
         Matcher matcher = PARAMETER.matcher(code);
         while (matcher.find()) {

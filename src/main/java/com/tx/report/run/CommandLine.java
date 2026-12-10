@@ -39,10 +39,13 @@ public record CommandLine(String reportId, String controlMOrderId, boolean check
     public static CommandLine parse(String... args) {
         Map<String, String> values = new LinkedHashMap<>();
         List<String> problems = new ArrayList<>();
-        for (String arg : args) {
+        for (int i = 0; i < args.length; i++) {
+            String arg = args[i];
             int equals = arg.indexOf('=');
             if (!arg.startsWith("--") || equals < 3) {
-                problems.add("Argument '" + arg + "' is not in the form --NAME=value");
+                // Without its value, which could be sensitive: which parameters are is not known yet.
+                problems.add("Argument " + (i + 1) + (equals > 0 ? " (" + arg.substring(0, equals) + "=…)" : "")
+                        + " is not in the form --NAME=value; a value with spaces needs quotes");
                 continue;
             }
             String name = arg.substring(2, equals);

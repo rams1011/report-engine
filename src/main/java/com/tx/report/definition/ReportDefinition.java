@@ -42,6 +42,7 @@ public record ReportDefinition(String reportId, String owner, String datasource,
 
     /**
      * @param multiple     whether the value is a list, written as {@code MA,NH,VT}
+     * @param sensitive    whether its value must not appear in logs, messages and file names
      * @param min          for numbers, as {@code max}
      * @param allowed      the only values allowed; empty for any
      * @param pattern      regular expression that a text must match completely
@@ -53,7 +54,7 @@ public record ReportDefinition(String reportId, String owner, String datasource,
      * @param query        for {@code lookup}: name of the SQL file
      * @param datasource   for {@code lookup}: if it is not the report's own
      */
-    public record Parameter(String name, ParameterType type, ParameterSource source, boolean multiple,
+    public record Parameter(String name, ParameterType type, ParameterSource source, boolean multiple, boolean sensitive,
                             BigDecimal min, BigDecimal max, List<String> allowed, String pattern,
                             boolean required, String defaultValue, String value, boolean overridable,
                             String expression, String query, String datasource) {

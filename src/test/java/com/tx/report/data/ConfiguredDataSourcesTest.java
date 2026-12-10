@@ -28,6 +28,13 @@ class ConfiguredDataSourcesTest {
     }
 
     @Test
+    void theLogShowsOnlyTheServerAndDatabaseOfAnAddress() {
+        assertEquals("jdbc:sqlserver://db:1433;databaseName=policy", ConfiguredDataSources.describeUrl(
+                "jdbc:sqlserver://db:1433;user=x;trustStorePassword=secret; databaseName=policy;integratedSecurity=true"));
+        assertEquals("jdbc:h2:mem:sales", ConfiguredDataSources.describeUrl("jdbc:h2:mem:sales;MODE=MSSQLServer"));
+    }
+
+    @Test
     void sqlServerDateTimeOffsetBecomesAStandardJavaDate() {
         OffsetDateTime value = OffsetDateTime.parse("2026-10-31T14:30:00+05:30");
         assertEquals(value, DatasetReader.plain(DateTimeOffset.valueOf(value)));

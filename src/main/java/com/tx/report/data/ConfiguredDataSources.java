@@ -8,7 +8,9 @@ import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
 
@@ -35,6 +37,20 @@ class ConfiguredDataSources implements DataSourceProvider {
                     + "; its settings contain " + new TreeSet<>(databases.keySet()));
         }
         return open.computeIfAbsent(name, key -> new HikariDataSource(config(name, database, reportId)));
+    }
+
+    @Override
+    public String describe(String name) {
+        EngineSettings.Database database = databases.get(name);
+        return database == null ? "unknown" : describeUrl(database.url());
+    }
+
+    /** Only the server and the database: any other part of an address could be a secret. */
+    static String describeUrl(String url) {
+        String[] parts = url.split(";");
+        return parts[0] + Arrays.stream(parts).skip(1).map(String::strip)
+                .filter(part -> part.toLowerCase(Locale.ROOT).matches("database(name)?\\s*=.*"))
+                .findFirst().map(part -> ";" + part).orElse("");
     }
 
     static HikariConfig config(String name, EngineSettings.Database database, String reportId) {

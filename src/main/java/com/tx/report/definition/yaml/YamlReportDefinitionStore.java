@@ -96,7 +96,8 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
                 parameters.add(new ReportDefinition.Parameter(p.name,
                         choose(ParameterType.values(), ParameterType::label, p.type, p.name + ": type", problems),
                         choose(ParameterSource.values(), ParameterSource::label, p.source, p.name + ": source", problems),
-                        Boolean.TRUE.equals(p.multiple), p.min, p.max, p.allowed == null ? List.of() : p.allowed, p.pattern,
+                        Boolean.TRUE.equals(p.multiple), Boolean.TRUE.equals(p.sensitive), p.min, p.max,
+                        p.allowed == null ? List.of() : p.allowed, p.pattern,
                         Boolean.TRUE.equals(p.required), p.defaultValue, p.value, Boolean.TRUE.equals(p.overridable),
                         p.expression, p.query, p.datasource));
             }
@@ -154,7 +155,7 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
                   Destination destination) {
     }
 
-    record Parameter(String name, String type, String source, Boolean multiple, BigDecimal min, BigDecimal max,
+    record Parameter(String name, String type, String source, Boolean multiple, Boolean sensitive, BigDecimal min, BigDecimal max,
                      List<String> allowed, String pattern, Boolean required,
                      @JsonProperty("default") String defaultValue, String value, Boolean overridable,
                      String expression, String query, String datasource) {

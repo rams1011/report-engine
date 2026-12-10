@@ -132,6 +132,8 @@ A lookup may use the parameters above it, and runs only when all inputs are corr
 | `pattern: "[A-Z]{2}"` | text; a regular expression for the whole value |
 | `multiple: true` | several values, for `input`, `fixed` and `environment` |
 
+`sensitive: true` hides a parameter's value in the log and in the engine's messages, for example for a tax number. Such a parameter can't be part of a file name, and a parameter derived from it must be sensitive too. A database's own error message can still contain a value, and so can text written directly in the SQL.
+
 Several values are passed as `--STATES=MA,NH` and used as `WHERE state IN (:STATES)`. Every value must follow the rules. A value can't contain a comma, and at most 2,000 are possible. An `input` with several values must be `required` or have a `default`. To show them in a file name or template, use `join(STATES, '-')`.
 
 ### Several queries in one report
@@ -192,7 +194,15 @@ Checks every report, or only one, in this environment without producing anything
 
 ## Logs
 
-The console shows a short summary. The file in `logs` has the details, one JSON object per line in Elastic's format. Every line carries:
+Both the console and the JSON file in `logs` show each run's:
+
+- account, computer and environment
+- inputs from Control-M, then every parameter with its value and source
+- queries: SQL file, database, values and SQL text, logged before the query runs, so a failed one is there too
+- row counts, columns and times
+- template, destination and file
+
+Only the JSON file has stack traces. Report data is not logged. The file has one JSON object per line in Elastic's format, and every line carries:
 
 | Field | Identifies |
 |---|---|

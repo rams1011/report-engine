@@ -12,6 +12,7 @@ public final class TestParameter {
     private final ParameterType type;
     private final ParameterSource source;
     private boolean multiple;
+    private boolean sensitive;
     private BigDecimal min;
     private BigDecimal max;
     private List<String> allowed = List.of();
@@ -35,6 +36,11 @@ public final class TestParameter {
 
     public TestParameter multiple() {
         multiple = true;
+        return this;
+    }
+
+    public TestParameter sensitive() {
+        sensitive = true;
         return this;
     }
 
@@ -85,7 +91,7 @@ public final class TestParameter {
     }
 
     public Parameter build() {
-        return new Parameter(name, type, source, multiple, min, max, allowed, pattern, required, defaultValue, value,
+        return new Parameter(name, type, source, multiple, sensitive, min, max, allowed, pattern, required, defaultValue, value,
                 overridable, expression, query, null);
     }
 }

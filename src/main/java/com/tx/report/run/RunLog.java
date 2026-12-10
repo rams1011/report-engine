@@ -4,6 +4,7 @@ import org.slf4j.MDC;
 
 import java.security.SecureRandom;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
@@ -74,6 +75,11 @@ public final class RunLog {
                 MDC.put(REPORT_ID, outer);
             }
         }
+    }
+
+    /** The time since {@code startedNanos}, for messages. */
+    public static String seconds(long startedNanos) {
+        return String.format(Locale.ROOT, "%.1f", (System.nanoTime() - startedNanos) / 1e9);
     }
 
     private static String randomHex(int bytes) {
