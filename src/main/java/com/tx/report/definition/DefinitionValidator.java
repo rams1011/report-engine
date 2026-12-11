@@ -61,6 +61,8 @@ public class DefinitionValidator {
         }
         Set<String> names = new HashSet<>();
         Map<String, Parameter> parameters = new LinkedHashMap<>();
+        Parameter reportId = report.allParameters().get(0);
+        parameters.put(reportId.name(), reportId);
         for (Parameter parameter : report.parameters()) {
             if (checkName("parameter", parameter.name(), names, problems)) {
                 checkParameter(parameter, parameters, problems);

@@ -12,18 +12,20 @@ import java.util.regex.Pattern;
  * The {@code --NAME=value} arguments from Control-M. The names in {@link #RESERVED} are for the engine; the
  * others are the report's input parameters.
  *
+ * @param environment the environment this job is for, or {@code null} if it leaves that to the server
  * @param checkConfig check the definition of {@code reportId}, or of every report if it is {@code null},
  *                    instead of producing a report
  */
-public record CommandLine(String reportId, String controlMOrderId, boolean checkConfig, Map<String, String> inputs,
-                          List<String> problems) {
+public record CommandLine(String reportId, String controlMOrderId, String environment, boolean checkConfig,
+                          Map<String, String> inputs, List<String> problems) {
 
     private static final String REPORT_ID = "REPORT_ID";
     private static final String CONTROLM_ORDER_ID = "CONTROLM_ORDER_ID";
     private static final String CHECK_CONFIG = "CHECK_CONFIG";
+    private static final String REPORT_ENV = "REPORT_ENV";
 
     /** Names a report can't use for its own parameters. */
-    public static final Set<String> RESERVED = Set.of(REPORT_ID, CONTROLM_ORDER_ID, CHECK_CONFIG);
+    public static final Set<String> RESERVED = Set.of(REPORT_ID, CONTROLM_ORDER_ID, CHECK_CONFIG, REPORT_ENV);
 
     /** Also used in file names, so nothing else is allowed. */
     private static final Pattern VALID_ID = Pattern.compile("[A-Za-z0-9_-]{1,100}");
@@ -69,10 +71,12 @@ public record CommandLine(String reportId, String controlMOrderId, boolean check
             reportId = null;
         }
         String orderId = values.remove(CONTROLM_ORDER_ID);
+        String environment = values.remove(REPORT_ENV);
         if (checkConfig && !values.isEmpty()) {
             problems.add(CHECK_CONFIG + " does not use report parameters; remove " + String.join(", ", values.keySet()));
         }
-        return new CommandLine(reportId, orderId == null || orderId.isEmpty() ? null : orderId, checkConfig,
+        return new CommandLine(reportId, orderId == null || orderId.isEmpty() ? null : orderId,
+                environment == null || environment.isEmpty() ? null : environment, checkConfig,
                 Collections.unmodifiableMap(values), List.copyOf(problems));
     }
 }

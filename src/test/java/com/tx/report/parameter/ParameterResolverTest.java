@@ -34,7 +34,7 @@ class ParameterResolverTest {
                 input("S", ParameterType.STRING), input("I", ParameterType.INTEGER), input("L", ParameterType.LONG),
                 input("D", ParameterType.BIG_DECIMAL), input("B", ParameterType.BOOLEAN),
                 input("DAY", ParameterType.LOCAL_DATE), input("AT", ParameterType.LOCAL_DATE_TIME));
-        assertEquals(Map.of("S", "007", "I", 7, "L", 9876543210L, "D", new BigDecimal("1.50"), "B", true,
+        assertEquals(Map.of("REPORT_ID", "R", "S", "007", "I", 7, "L", 9876543210L, "D", new BigDecimal("1.50"), "B", true,
                 "DAY", LocalDate.of(2026, 10, 31), "AT", LocalDateTime.of(2026, 10, 31, 14, 30)), values);
     }
 
@@ -44,7 +44,7 @@ class ParameterResolverTest {
                 parameter("PERIL", ParameterType.INTEGER, ParameterSource.FIXED).value("13").build(),
                 parameter("RUN_TIMESTAMP", ParameterType.LOCAL_DATE_TIME, ParameterSource.SYSTEM).build(),
                 derived("START", ParameterType.LOCAL_DATE, "yearStart(YEAR)"));
-        assertEquals(Map.of("YEAR", 2025, "PERIL", 13, "RUN_TIMESTAMP", NOW, "START", LocalDate.of(2025, 1, 1)), values);
+        assertEquals(Map.of("REPORT_ID", "R", "YEAR", 2025, "PERIL", 13, "RUN_TIMESTAMP", NOW, "START", LocalDate.of(2025, 1, 1)), values);
     }
 
     @Test
@@ -79,7 +79,7 @@ class ParameterResolverTest {
     void aListIsWrittenWithCommas() {
         Parameter states = parameter("STATES", ParameterType.STRING, ParameterSource.INPUT).multiple().pattern("[A-Z]{2}").build();
         Map<String, Object> values = resolve(Map.of("STATES", "MA, NH"), states, derived("TEXT", ParameterType.STRING, "join(STATES, ' + ')"));
-        assertEquals(Map.of("STATES", List.of("MA", "NH"), "TEXT", "MA + NH"), values);
+        assertEquals(Map.of("REPORT_ID", "R", "STATES", List.of("MA", "NH"), "TEXT", "MA + NH"), values);
         assertProblem("has an empty value", () -> resolve(Map.of("STATES", "MA,,NH"), states));
         assertProblem("'Nh' does not match the pattern", () -> resolve(Map.of("STATES", "MA,Nh"), states));
         assertProblem("at most 2000", () -> resolve(Map.of("STATES", "MA" + ",MA".repeat(2000)), states));

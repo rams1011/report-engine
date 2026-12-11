@@ -37,14 +37,15 @@ public final class ParameterLog {
 
     /** Every parameter with its value and source, one to a line. */
     public static String all(ReportDefinition report, Map<String, Object> values) {
-        return report.parameters().stream()
+        return report.allParameters().stream()
                 .map(parameter -> System.lineSeparator() + "  " + parameter.name() + " = "
-                        + text(parameter, values.get(parameter.name())) + " (" + parameter.source().label() + ")")
+                        + text(parameter, values.get(parameter.name())) + " ("
+                        + (parameter.name().equals(ReportDefinition.REPORT_ID) ? "built in" : parameter.source().label()) + ")")
                 .collect(Collectors.joining());
     }
 
     private static Optional<Parameter> find(ReportDefinition report, String name) {
-        return report.parameters().stream().filter(parameter -> parameter.name().equals(name)).findFirst();
+        return report.allParameters().stream().filter(parameter -> parameter.name().equals(name)).findFirst();
     }
 
     private static String text(Parameter parameter, Object value) {

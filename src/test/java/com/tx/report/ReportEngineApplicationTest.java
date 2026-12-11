@@ -30,6 +30,22 @@ class ReportEngineApplicationTest extends EngineFixture {
     }
 
     @Test
+    void theReportIdCanBeUsedEverywhereWithoutDeclaringIt(CapturedOutput console) throws Exception {
+        write("definitions/reports/SALES_QTR.yaml", DEFINITION
+                .replace("fileName: \"sales_", "fileName: \"{REPORT_ID}_sales_")
+                .replace("{ target: SALES_REPORTS }", "{ target: SALES_REPORTS, path: \"{REPORT_ID}\" }"));
+        write("definitions/sql/sales.sql", QUERY.replace("SELECT item AS ITEM", "SELECT :REPORT_ID || ' ' || item AS ITEM"));
+        template(new String[][] {{"Report {{REPORT_ID}}"}, {"{{sales.ITEM}}"}});
+
+        assertEquals(0, run("--REPORT_ID=SALES_QTR", "--REPORT_YEAR=2025", "--REPORT_QUARTER=4"));
+        assertEquals(List.of("SALES_QTR_sales_2025Q4.xlsx"), files("output/SALES_QTR"));
+        assertEquals(List.of(List.of("Report SALES_QTR"), List.of("SALES_QTR Laptop"), List.of("SALES_QTR Mouse")),
+                rows("SALES_QTR/SALES_QTR_sales_2025Q4.xlsx"));
+        assertTrue(console.getOut().contains("REPORT_ID = 'SALES_QTR' (built in)"), console.getOut());
+        assertEquals(0, run("--CHECK_CONFIG=true"));
+    }
+
+    @Test
     void everyLogLineCarriesTheIds(CapturedOutput console) throws Exception {
         run("--REPORT_ID=SALES_QTR", "--REPORT_YEAR=2025", "--REPORT_QUARTER=4", "--CONTROLM_ORDER_ID=0a1b2");
 

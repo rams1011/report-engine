@@ -38,7 +38,16 @@ report:
     REGION_CODE: "007"          # in quotes, or YAML turns it into the number 7
 ```
 
-The environment variable **`REPORT_ENV`** chooses the file: `uat` reads `application-uat.yaml`. It is set once on the server, never by Control-M. Without it, or without its file, nothing runs (exit code 3).
+**`REPORT_ENV`** chooses the file: `uat` reads `application-uat.yaml`. Where it is set depends on the server:
+
+| Server | Set `REPORT_ENV` |
+|---|---|
+| runs one environment, such as production | as an environment variable on the server. A job that asks for another environment is refused |
+| runs several, such as dev and UAT | not on the server; every job passes `--REPORT_ENV=uat` |
+
+Without an environment, or without its file, nothing runs (exit code 3). Keep only the files a server may use in its `config` folder: without `application-prod.yaml`, no job there can reach production.
+
+To give the environments of one server their own report definitions, so that a change can be tested in dev before UAT, set this in `application.yaml`: `definitions-folder: ${report.home}/definitions/${report.env}`.
 
 ## Install on a server
 
@@ -48,12 +57,12 @@ report-engine\
 ├── report-engine.jar
 ├── config\
 │   ├── application.yaml
-│   └── application-uat.yaml    only this server's environment
-├── definitions\                reports, sql, templates
+│   └── application-uat.yaml    only the environments this server may run
+├── definitions\                reports, sql, templates; or a folder per vertical with those three
 └── logs\                       created by the engine: one JSON file per run, for Elastic
 ```
 
-Set `REPORT_ENV` as a system variable, for example `setx REPORT_ENV uat /M` as administrator, and restart the Control-M agent so that it sees the variable.
+If the server runs only one environment, set `REPORT_ENV` as a system variable, for example `setx REPORT_ENV uat /M` as administrator, and restart the Control-M agent so that it sees the variable.
 
 - `${report.home}` in the settings stands for the folder that contains `config` and `logs`.
 - Passwords are not supported yet, and one in the address is refused.
@@ -69,7 +78,25 @@ definitions\
 └── templates\sales.xlsx
 ```
 
+A vertical can have its own folder with the same three folders, so that its team owns its reports, for example through `CODEOWNERS` in Git. Both layouts can be used together:
+
+```
+definitions\
+├── reports\ sql\ templates\      shared
+├── finance\
+│   ├── reports\ALL7_YTD.yaml
+│   ├── sql\all7.sql
+│   └── templates\all7.xlsx
+└── claims\
+    └── reports\ sql\ templates\
+```
+
+- In a vertical's report, `sql/all7.sql` means the vertical's own `finance\sql\all7.sql`. It can't use the files of another vertical or of the shared folders.
+- A report ID must be unique across all folders, because Control-M passes only the ID. If an ID is used twice, both reports stop with exit code 3, and the check lists it.
+- A vertical is any folder below `definitions` that has a `reports` folder, one level deep. Nothing needs to be configured.
+
 ```yaml
+# yaml-language-server: $schema=../../schema/report-definition.schema.json
 formatVersion: 1
 reportId: SALES_QTR
 owner: finance
@@ -88,7 +115,6 @@ datasets:
   sales: { query: sql/sales.sql }          # {{sales.AMOUNT}} in the template
 
 output:
-  type: TEMPLATE
   template: templates/sales.xlsx
   fileName: "sales_{REPORT_YEAR}Q{REPORT_QUARTER}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx"
   textFormats: { date: MM/dd/yyyy }        # optional: dates inside text
@@ -103,8 +129,23 @@ destination: { target: FINANCE_REPORTS }   # names a folder in the environment's
 | **In SQL** | `:REPORT_YEAR`. Values are always bound, never put into the text |
 | **In the template** | `{{REPORT_YEAR}}` and `{{sales.AMOUNT}}`. See the README of `excel-template-engine` |
 | **In the file name** | `{REPORT_YEAR}`, `{REPORT_MONTH:00}` for leading zeros, `{RUN_TIMESTAMP:yyyyMMdd}` for dates |
+| **Built in** | `REPORT_ID`, the definition's `reportId`, can be used everywhere without declaring it: `{{REPORT_ID}}`, `:REPORT_ID`, `{REPORT_ID}` |
 
 Every column of a dataset's query needs its own name; use `AS`.
+
+### Help while you write
+
+The first line of a definition connects it to [its schema](schema/report-definition.schema.json). IntelliJ, and VS Code with its YAML extension, then:
+
+- **suggest** keys and values (Ctrl+Space)
+- **explain** a key (Ctrl+Q in IntelliJ)
+- **mark mistakes**, such as a misspelt key, a missing `value`, or `min` on a text
+
+The path is relative to the file: `../../schema/…` from `definitions/reports`, `../../../schema/…` from a vertical's `definitions/finance/reports` or from `demo/definitions/reports`. Every new definition needs this line; the engine itself ignores it.
+
+The schema sees only one file. For SQL files, templates, parameter names, databases and folders, run **Check all reports**, a run configuration that comes with the project (it needs the Maven profile `demo`).
+
+When the format changes, change the schema too. `ReportDefinitionSchemaTest` fails if a key or choice is missing.
 
 ### Where a parameter's value comes from
 

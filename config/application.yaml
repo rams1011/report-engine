@@ -1,4 +1,4 @@
 # Settings that are the same in every environment. What differs is in application-<environment>.yaml,
-# chosen by the environment variable REPORT_ENV on each server.
+# chosen by the environment variable REPORT_ENV on the server, or by the job (--REPORT_ENV=uat) if the server has none.
 report:
   definitions-folder: ${report.home}/definitions

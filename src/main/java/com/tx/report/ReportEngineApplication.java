@@ -47,7 +47,7 @@ public class ReportEngineApplication {
         // One file per run: several processes cannot safely write to the same one.
         Path logFile = home.resolve("logs").resolve((commandLine.checkConfig() ? "check-config" : commandLine.reportId() == null ? "unknown" : commandLine.reportId())
                 + "_" + LocalDateTime.now().format(FILE_TIME) + "_" + traceId.substring(0, 8) + ".json");
-        try (ConfigurableApplicationContext context = start(home, logFile)) {
+        try (ConfigurableApplicationContext context = start(home, logFile, commandLine)) {
             return run(context, commandLine, traceId).code();
         } catch (Exception failure) {
             // Spring has logged the details, unless it failed before logging was set up.
@@ -60,7 +60,7 @@ public class ReportEngineApplication {
         }
     }
 
-    private static ConfigurableApplicationContext start(Path home, Path logFile) {
+    private static ConfigurableApplicationContext start(Path home, Path logFile, CommandLine commandLine) {
         SpringApplication application = new SpringApplication(ReportEngineApplication.class);
         // Arguments are report parameters only; they must never change the engine's settings.
         application.setAddCommandLineProperties(false);
@@ -68,7 +68,7 @@ public class ReportEngineApplication {
         // For ${report.home} in the settings. Forward slashes: backslashes have a meaning in some JDBC addresses.
         String folder = home.toString().replace(File.separatorChar, '/');
         System.setProperty("report.home", folder);
-        String environment = environment(home);
+        String environment = environment(home, commandLine);
         System.setProperty(ENVIRONMENT, environment);
         // A system property, so that SPRING_PROFILES_ACTIVE on the server can't add another environment.
         System.setProperty("spring.profiles.active", environment);
@@ -80,14 +80,20 @@ public class ReportEngineApplication {
     }
 
     /**
-     * The environment this server belongs to. Set on the server, never by a report or Control-M, so that a job
-     * can't reach another environment's databases by mistake.
+     * The environment of this run. A server with its own {@code REPORT_ENV} belongs to that environment, whatever a
+     * job says. Only on a server without one, which runs several environments, does the job choose.
      */
-    private static String environment(Path home) {
-        String name = environmentName();
+    private static String environment(Path home, CommandLine commandLine) {
+        String server = serverEnvironment();
+        String job = lowerCase(commandLine.environment());
+        if (!server.isEmpty() && !job.isEmpty() && !server.equals(job)) {
+            throw ReportException.invalid("the job asks for environment " + job + ", but this server only runs " + server
+                    + " (its environment variable REPORT_ENV)");
+        }
+        String name = server.isEmpty() ? job : server;
         if (name.isEmpty()) {
-            throw ReportException.invalid("the environment variable REPORT_ENV is not set; set it to this server's environment,"
-                    + " such as dev, uat or prod");
+            throw ReportException.invalid("REPORT_ENV is not set; set it as an environment variable on this server, or pass"
+                    + " --REPORT_ENV=uat if the server runs several environments");
         }
         if (!name.matches("[a-z0-9][a-z0-9_-]*")) {
             throw ReportException.invalid("REPORT_ENV is '" + name + "'; it may only contain letters, digits, - and _");
@@ -99,8 +105,11 @@ public class ReportEngineApplication {
         return name;
     }
 
-    private static String environmentName() {
-        String name = System.getProperty(ENVIRONMENT, System.getenv("REPORT_ENV"));
+    private static String serverEnvironment() {
+        return lowerCase(System.getProperty(ENVIRONMENT, System.getenv("REPORT_ENV")));
+    }
+
+    private static String lowerCase(String name) {
         return name == null ? "" : name.strip().toLowerCase(Locale.ROOT);
     }
 
@@ -133,8 +142,9 @@ public class ReportEngineApplication {
         Map<String, Object> line = new LinkedHashMap<>();
         line.put("@timestamp", Instant.now().toString());
         line.put("log", Map.of("level", "ERROR", "logger", ReportEngineApplication.class.getName()));
-        line.put("service", environmentName().isEmpty() ? Map.of("name", "report-engine")
-                : Map.of("name", "report-engine", "environment", environmentName()));
+        String environment = serverEnvironment().isEmpty() ? lowerCase(commandLine.environment()) : serverEnvironment();
+        line.put("service", environment.isEmpty() ? Map.of("name", "report-engine")
+                : Map.of("name", "report-engine", "environment", environment));
         line.put("message", "The report engine could not start: " + rootMessage(failure));
         line.put("trace", Map.of("id", traceId));
         if (commandLine.reportId() != null) {

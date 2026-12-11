@@ -1,0 +1,213 @@
+package com.tx.report.definition.yaml;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.networknt.schema.InputFormat;
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
+import com.tx.report.EngineSettings;
+import com.tx.report.definition.DefinitionValidator;
+import com.tx.report.definition.ReportDefinition;
+import com.tx.report.parameter.Expression;
+import com.tx.report.parameter.ParameterSource;
+import com.tx.report.parameter.ParameterType;
+import com.tx.report.run.CommandLine;
+import com.tx.report.run.ReportException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The schema is what IntelliJ checks while someone writes a definition. It must say the same as the engine. */
+class ReportDefinitionSchemaTest {
+
+    private static final Path SCHEMA = Path.of("schema/report-definition.schema.json");
+
+    /** Uses every key of the format. */
+    private static final String DEFINITION = """
+            formatVersion: 1
+            reportId: FULL
+            owner: finance
+            datasource: SALES_DB
+            queryTimeoutSeconds: 60
+            snapshot: true
+            parameters:
+              - { name: YEAR,   type: Integer,    source: input, required: true, min: 2000, max: 2100 }
+              - { name: STATES, type: String,     source: input, default: "MA,NH", multiple: true, allowed: [MA, NH], pattern: "[A-Z]{2}" }
+              - { name: TAX_ID, type: String,     source: input, sensitive: true }
+              - { name: PERIL,  type: Integer,    source: fixed, value: 13, overridable: true }
+              - { name: CODE,   type: String,     source: fixed, value: 007 }
+              - { name: RATE,   type: BigDecimal, source: environment }
+              - { name: CLOSED, type: LocalDate,  source: lookup, query: sql/closed.sql, datasource: OTHER_DB }
+              - { name: UNTIL,  type: LocalDate,  source: derived, expression: "yearEnd(YEAR)" }
+              - { name: RUN_TIMESTAMP, type: LocalDateTime, source: system }
+            datasets:
+              totals: { query: sql/totals.sql, shape: row }
+              sales:  { query: sql/sales.sql, datasource: OTHER_DB, shape: rows }
+            output:
+              type: TEMPLATE
+              template: templates/sales.xlsx
+              fileName: "sales_{YEAR}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx"
+              maxRows: 5000
+              whenEmpty: SKIP
+              textFormats: { date: MM/dd/yyyy, dateTime: "MM/dd/yyyy HH:mm:ss", time: "HH:mm" }
+            destination: { target: FINANCE, path: "sales/{YEAR}" }
+            """;
+
+    @TempDir
+    Path folder;
+    private JsonNode json;
+    private Schema schema;
+
+    @BeforeEach
+    void readSchema() throws Exception {
+        String text = Files.readString(SCHEMA);
+        json = new JsonMapper().readTree(text);
+        schema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_7).getSchema(text);
+    }
+
+    @Test
+    void bothAcceptACorrectDefinition() {
+        assertEquals(List.of(), schema.validate(DEFINITION, InputFormat.YAML));
+        assertDoesNotThrow(() -> engineCheck(DEFINITION));
+    }
+
+    @Test
+    void theOutputTypeCanBeLeftOut() throws Exception {
+        String definition = DEFINITION.replace("  type: TEMPLATE\n", "");
+        assertNotEquals(DEFINITION, definition);
+        assertEquals(List.of(), schema.validate(definition, InputFormat.YAML));
+        assertEquals(ReportDefinition.OutputType.TEMPLATE, engineCheck(definition).output().type());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "owner: finance                    | ownr: finance",
+            "owner: finance                    | 'owner: \" \"'",
+            "formatVersion: 1                  | formatVersion: 2",
+            "queryTimeoutSeconds: 60           | queryTimeoutSeconds: 0",
+            "name: YEAR,                       | name: 2YEAR,",
+            "name: TAX_ID                      | name: REPORT_ID",
+            "type: BigDecimal                  | type: Decimal",
+            "source: environment               | source: server",
+            "source: environment               | 'source: environment, required: true'",
+            "source: environment               | 'source: environment, default: 1'",
+            "source: environment               | 'source: environment, value: 1'",
+            "source: environment               | 'source: environment, overridable: true'",
+            "source: environment               | 'source: environment, expression: yearEnd(YEAR)'",
+            "source: environment               | 'source: environment, query: sql/a.sql'",
+            "source: environment               | 'source: environment, datasource: OTHER_DB'",
+            "source: environment               | source: fixed",
+            "source: environment               | source: lookup",
+            "source: environment               | source: derived",
+            "source: environment               | source: system",
+            "'default: \"MA,NH\", multiple'    | multiple",
+            "'query: sql/closed.sql,'          | 'query: sql/closed.sql, multiple: true,'",
+            "sensitive: true                   | 'sensitive: true, min: 1'",
+            "'min: 2000'                       | 'min: 2000, pattern: \"[0-9]+\"'",
+            "shape: rows                       | shape: list",
+            "'query: sql/totals.sql, '         | ''",
+            "type: TEMPLATE                    | type: CSV",
+            "yyyyMMddHHmmss}.xlsx              | yyyyMMddHHmmss}.xls",
+            "fileName: \"sales                 | fileName: \"a/sales",
+            "maxRows: 5000                     | maxRows: 2000000",
+            "whenEmpty: SKIP                   | whenEmpty: IGNORE",
+            "time: \"HH:mm\"                   | tme: \"HH:mm\"",
+            "target: FINANCE,                  | ''",
+            "path: \"sales/                    | path: \"../",
+            "path: \"sales/                    | path: \"/sales/",
+            "path: \"sales/                    | path: \"sales//",
+            "path: \"sales/                    | path: \"C:/"})
+    void bothRefuseTheSameMistakes(String correct, String mistake) {
+        String definition = DEFINITION.replace(correct, mistake);
+        assertNotEquals(DEFINITION, definition, "the mistake is not in the definition");
+        assertFalse(schema.validate(definition, InputFormat.YAML).isEmpty(), "the schema accepts it");
+        assertThrows(ReportException.class, () -> engineCheck(definition), "the engine accepts it");
+    }
+
+    @Test
+    void everyKeyIsInTheSchemaWithAHelpText() {
+        assertKeys(YamlReportDefinitionStore.Report.class, "/properties");
+        assertKeys(YamlReportDefinitionStore.Parameter.class, "/definitions/parameter/properties");
+        assertKeys(YamlReportDefinitionStore.Dataset.class, "/definitions/dataset/properties");
+        assertKeys(YamlReportDefinitionStore.Output.class, "/definitions/output/properties");
+        assertKeys(YamlReportDefinitionStore.TextFormats.class, "/definitions/output/properties/textFormats/properties");
+        assertKeys(YamlReportDefinitionStore.Destination.class, "/definitions/destination/properties");
+    }
+
+    @Test
+    void everyChoiceIsInTheSchema() {
+        assertChoices(ParameterType.values(), ParameterType::label, "/definitions/parameter/properties/type");
+        assertChoices(ParameterSource.values(), ParameterSource::label, "/definitions/parameter/properties/source");
+        assertChoices(ReportDefinition.Shape.values(), ReportDefinition.Shape::label, "/definitions/dataset/properties/shape");
+        assertChoices(ReportDefinition.OutputType.values(), Enum::name, "/definitions/output/properties/type");
+        assertChoices(ReportDefinition.WhenEmpty.values(), Enum::name, "/definitions/output/properties/whenEmpty");
+        assertEquals(CommandLine.RESERVED, strings(json.at("/definitions/name/not/enum")));
+        assertEquals(ReportDefinition.Output.DEFAULT_MAX_ROWS, json.at("/definitions/output/properties/maxRows/default").intValue());
+    }
+
+    @Test
+    void everyFunctionIsInTheHelpText() {
+        String help = json.at("/definitions/parameter/properties/expression/description").asString();
+        String message = assertThrows(IllegalArgumentException.class, () -> Expression.parse("nothing(1)")).getMessage();
+        for (String function : message.substring(message.indexOf("use one of ") + 11).split(", ")) {
+            assertTrue(help.contains(function + "("), function);
+        }
+    }
+
+    /** As in a run, with files that all exist. */
+    private ReportDefinition engineCheck(String definition) throws Exception {
+        Files.createDirectories(folder.resolve("reports"));
+        Files.writeString(folder.resolve("reports/FULL.yaml"), definition);
+        EngineSettings settings = new EngineSettings("test", folder, Map.of(), Map.of(), Map.of());
+        ReportDefinition report = new YamlReportDefinitionStore(settings).load("FULL");
+        new DefinitionValidator(name -> "SELECT 1 AS ONE".getBytes(StandardCharsets.UTF_8)).validate("FULL", report);
+        return report;
+    }
+
+    private void assertKeys(Class<? extends Record> type, String path) {
+        Set<String> keys = new TreeSet<>();
+        Arrays.stream(type.getRecordComponents()).forEach(component -> {
+            JsonProperty renamed = component.getAccessor().getAnnotation(JsonProperty.class);
+            keys.add(renamed == null ? component.getName() : renamed.value());
+        });
+        JsonNode properties = json.at(path);
+        assertEquals(keys, new TreeSet<>(properties.propertyNames()), path);
+        for (String key : keys) {
+            JsonNode property = properties.get(key);
+            JsonNode described = property.has("$ref") ? json.at(property.get("$ref").asString().substring(1)) : property;
+            assertTrue(described.has("description"), path + "/" + key + " has no help text");
+        }
+    }
+
+    private <T> void assertChoices(T[] values, Function<T, String> label, String path) {
+        assertEquals(new HashSet<>(Arrays.stream(values).map(label).toList()), strings(json.at(path + "/enum")), path);
+    }
+
+    private static Set<String> strings(JsonNode array) {
+        Set<String> strings = new HashSet<>();
+        array.forEach(item -> strings.add(item.asString()));
+        return strings;
+    }
+}

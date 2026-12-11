@@ -53,7 +53,7 @@ public class ParameterResolver {
     private Map<String, Object> resolve(ReportDefinition report, Map<String, String> inputs, LocalDateTime runTimestamp,
                                         boolean withLookups, List<String> problems) {
         Map<String, Object> values = new LinkedHashMap<>();
-        for (Parameter parameter : report.parameters()) {
+        for (Parameter parameter : report.allParameters()) {
             Object value = null;
             try {
                 value = switch (parameter.source()) {

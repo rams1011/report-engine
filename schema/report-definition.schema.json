@@ -1,0 +1,305 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Report definition",
+  "$comment": "Checked against the engine by ReportDefinitionSchemaTest. In patterns, write a backslash as x5C: IntelliJ misreads an escaped one.",
+  "description": "One report of the report engine: definitions/reports/<REPORT_ID>.yaml, or definitions/<vertical>/reports/<REPORT_ID>.yaml",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "reportId", "owner", "datasource", "datasets", "output", "destination"],
+  "properties": {
+    "formatVersion": {
+      "description": "Version of this file format. Always 1.",
+      "const": 1
+    },
+    "reportId": {
+      "description": "The report's ID, passed by Control-M as --REPORT_ID. Must be the same as the file name without .yaml. Available as {{REPORT_ID}} in the template, :REPORT_ID in SQL and {REPORT_ID} in fileName and path.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "owner": {
+      "description": "The team responsible for the report.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "datasource": {
+      "description": "The database for all queries that don't name their own. A name from report.datasources in the environment's settings, such as POLICY_DB.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "queryTimeoutSeconds": {
+      "description": "The longest time one query may take. 300 if left out.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 300
+    },
+    "snapshot": {
+      "description": "true: all queries on one database see the data as it was when the first one started. On SQL Server, a DBA must allow snapshot isolation for the database.",
+      "type": "boolean",
+      "default": false
+    },
+    "parameters": {
+      "description": "Resolved from top to bottom. Use them as :NAME in SQL, {{NAME}} in the template, and {NAME} in fileName and path. REPORT_ID, the reportId, is always there without being declared.",
+      "type": "array",
+      "items": { "$ref": "#/definitions/parameter" }
+    },
+    "datasets": {
+      "description": "The report's queries by name, run in this order. The template uses the name: {{sales.AMOUNT}}.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/definitions/name" },
+      "additionalProperties": { "$ref": "#/definitions/dataset" }
+    },
+    "output": { "$ref": "#/definitions/output" },
+    "destination": { "$ref": "#/definitions/destination" }
+  },
+
+  "definitions": {
+    "name": {
+      "description": "Letters, digits and _, not starting with a digit. Each name may be used only once.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "not": { "enum": ["REPORT_ID", "CONTROLM_ORDER_ID", "CHECK_CONFIG", "REPORT_ENV"] }
+    },
+
+    "value": {
+      "description": "A value as Control-M would pass it. Several values are written as \"MA,NH\". Use quotes for leading zeros and dates.",
+      "type": ["string", "number", "boolean"]
+    },
+
+    "sqlFile": {
+      "description": "SQL file, such as sql/sales.sql: in the definitions folder, or in a vertical's report in the vertical's folder. It must contain one SELECT query.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "source"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "type": {
+          "description": "The type of the value.",
+          "enum": ["String", "Integer", "Long", "BigDecimal", "Boolean", "LocalDate", "LocalDateTime"],
+          "x-intellij-enum-metadata": {
+            "String": { "description": "text; keeps leading zeros" },
+            "Integer": { "description": "whole number" },
+            "Long": { "description": "large whole number" },
+            "BigDecimal": { "description": "number with decimals" },
+            "Boolean": { "description": "true or false" },
+            "LocalDate": { "description": "date" },
+            "LocalDateTime": { "description": "date and time" }
+          }
+        },
+        "source": {
+          "description": "Where the value comes from. input: Control-M. fixed: 'value' in this file. environment: report.parameters in the environment's settings. lookup: a query that gives one value. derived: calculated from parameters above it. system: the engine (RUN_TIMESTAMP).",
+          "enum": ["input", "fixed", "environment", "lookup", "derived", "system"],
+          "x-intellij-enum-metadata": {
+            "input": { "description": "passed by Control-M" },
+            "fixed": { "description": "'value' in this file" },
+            "environment": { "description": "the environment's settings" },
+            "lookup": { "description": "a query that gives one value" },
+            "derived": { "description": "calculated by 'expression'" },
+            "system": { "description": "the engine: RUN_TIMESTAMP" }
+          }
+        },
+        "required": {
+          "description": "Only for source input: the run fails if Control-M passes no value.",
+          "type": "boolean"
+        },
+        "default": {
+          "description": "Only for source input: used when Control-M passes no value.",
+          "allOf": [{ "$ref": "#/definitions/value" }]
+        },
+        "value": {
+          "description": "Only for source fixed: the value.",
+          "allOf": [{ "$ref": "#/definitions/value" }]
+        },
+        "overridable": {
+          "description": "Only for source fixed: true lets Control-M pass another value.",
+          "type": "boolean"
+        },
+        "expression": {
+          "description": "Only for source derived. Functions: yearStart(year), yearEnd(year), quarterStart(year, quarter), quarterEnd(year, quarter), monthStart(year, month), monthEnd(year, month), format(date, 'pattern'), join(list, 'separator'). They can be nested and use parameters above this one.",
+          "type": "string",
+          "pattern": "\\S",
+          "examples": ["quarterStart(REPORT_YEAR, REPORT_QUARTER)", "monthEnd(REPORT_YEAR, REPORT_MONTH)", "format(PERIOD_END, 'MM/yyyy')"]
+        },
+        "query": {
+          "description": "Only for source lookup: SQL file, such as sql/closed.sql, in the definitions folder or the vertical's folder. The query must give one row with one column, and may use parameters above this one.",
+          "allOf": [{ "$ref": "#/definitions/sqlFile" }]
+        },
+        "datasource": {
+          "description": "Only for source lookup: the database, if it isn't the report's.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "multiple": {
+          "description": "true: several values, passed as MA,NH and used as IN (:STATES). For the sources input, fixed and environment.",
+          "type": "boolean"
+        },
+        "sensitive": {
+          "description": "true: the value is hidden in the log and can't be part of a file name.",
+          "type": "boolean"
+        },
+        "min": {
+          "description": "The smallest value allowed. Only for numbers.",
+          "type": "number"
+        },
+        "max": {
+          "description": "The largest value allowed. Only for numbers.",
+          "type": "number"
+        },
+        "allowed": {
+          "description": "The only values accepted, such as [MA, NH].",
+          "type": "array",
+          "items": { "type": ["string", "number", "boolean"], "pattern": "\\S" }
+        },
+        "pattern": {
+          "description": "Regular expression that the whole text must match, such as \"[A-Z]{2}\". Only for type String.",
+          "type": "string"
+        }
+      },
+      "$comment": "IntelliJ ignores 'key: false', so a key that doesn't belong gets an impossible value. IntelliJ shows it as the message.",
+      "allOf": [
+        {
+          "if": { "properties": { "source": { "const": "input" } }, "required": ["source"] },
+          "else": { "properties": { "required": { "const": "(only for source input)" }, "default": { "const": "(only for source input)" } } }
+        },
+        {
+          "if": { "properties": { "source": { "const": "fixed" } }, "required": ["source"] },
+          "then": { "required": ["value"] },
+          "else": { "properties": { "value": { "const": "(only for source fixed)" }, "overridable": { "const": "(only for source fixed)" } } }
+        },
+        {
+          "if": { "properties": { "source": { "const": "derived" } }, "required": ["source"] },
+          "then": { "required": ["expression"] },
+          "else": { "properties": { "expression": { "const": "(only for source derived)" } } }
+        },
+        {
+          "if": { "properties": { "source": { "const": "lookup" } }, "required": ["source"] },
+          "then": { "required": ["query"] },
+          "else": { "properties": { "query": { "const": "(only for source lookup)" }, "datasource": { "const": "(only for source lookup)" } } }
+        },
+        {
+          "if": { "properties": { "source": { "const": "system" } }, "required": ["source"] },
+          "then": { "properties": { "name": { "enum": ["RUN_TIMESTAMP"] }, "type": { "enum": ["LocalDateTime"] } } }
+        },
+        {
+          "if": { "properties": { "source": { "enum": ["lookup", "derived", "system"] } }, "required": ["source"] },
+          "then": { "properties": { "multiple": { "const": false } } }
+        },
+        {
+          "if": {
+            "properties": { "source": { "const": "input" }, "multiple": { "const": true }, "required": { "const": false } },
+            "required": ["source", "multiple"]
+          },
+          "then": { "required": ["default"] }
+        },
+        {
+          "if": { "properties": { "type": { "enum": ["Integer", "Long", "BigDecimal"] } }, "required": ["type"] },
+          "else": { "properties": { "min": { "const": "(only for numbers)" }, "max": { "const": "(only for numbers)" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "String" } }, "required": ["type"] },
+          "else": { "properties": { "pattern": { "const": "(only for type String)" } } }
+        }
+      ]
+    },
+
+    "dataset": {
+      "description": "One query of the report.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query"],
+      "properties": {
+        "query": { "$ref": "#/definitions/sqlFile" },
+        "datasource": {
+          "description": "The database, if it isn't the report's.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "shape": {
+          "description": "rows: any number of rows, for {{#each}} (used if left out). row: exactly one row, for single values such as a total.",
+          "enum": ["rows", "row"],
+          "default": "rows",
+          "x-intellij-enum-metadata": {
+            "rows": { "description": "any number of rows" },
+            "row": { "description": "exactly one row, such as a total" }
+          }
+        }
+      }
+    },
+
+    "output": {
+      "description": "The file the report produces.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["template", "fileName"],
+      "properties": {
+        "type": {
+          "description": "The kind of file. Can be left out: TEMPLATE, which fills an Excel template, is the only one so far.",
+          "enum": ["TEMPLATE"],
+          "default": "TEMPLATE"
+        },
+        "template": {
+          "description": "Excel template, such as templates/sales.xlsx: in the definitions folder, or in a vertical's report in the vertical's folder.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "fileName": {
+          "description": "Name of the file, ending with .xlsx. {NAME} inserts a parameter, {REPORT_MONTH:00} adds leading zeros, and {RUN_TIMESTAMP:yyyyMMdd} formats a date.",
+          "type": "string",
+          "pattern": "^[^/\\x5C]+\\.xlsx$",
+          "examples": ["sales_{REPORT_YEAR}Q{REPORT_QUARTER}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx"]
+        },
+        "maxRows": {
+          "description": "The most rows all datasets may have together. With more, the run fails. 20000 if left out.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576,
+          "default": 20000
+        },
+        "whenEmpty": {
+          "description": "If no dataset has rows. PRODUCE: write the file anyway (used if left out). SKIP: succeed without a file. FAIL: fail the run.",
+          "enum": ["PRODUCE", "SKIP", "FAIL"],
+          "default": "PRODUCE",
+          "x-intellij-enum-metadata": {
+            "PRODUCE": { "description": "write the file anyway" },
+            "SKIP": { "description": "succeed without a file" },
+            "FAIL": { "description": "fail the run" }
+          }
+        },
+        "textFormats": {
+          "description": "How dates look inside text, as Java patterns such as MM/dd/yyyy. A date alone in a cell uses the cell's Excel format.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "date": { "description": "yyyy-MM-dd if left out.", "type": "string" },
+            "dateTime": { "description": "yyyy-MM-dd HH:mm:ss if left out.", "type": "string" },
+            "time": { "description": "HH:mm:ss if left out.", "type": "string" }
+          }
+        }
+      }
+    },
+
+    "destination": {
+      "description": "Where the file goes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target"],
+      "properties": {
+        "target": {
+          "description": "A name from report.destinations in the environment's settings, such as FINANCE_REPORTS.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "path": {
+          "description": "Folders below the destination, such as all7/{REPORT_YEAR}. Without .. and without / at the start or end.",
+          "type": "string",
+          "pattern": "^[^/\\x5C:]*[^/\\x5C:. ]([/\\x5C][^/\\x5C:]*[^/\\x5C:. ])*$"
+        }
+      }
+    }
+  }
+}

@@ -4,6 +4,7 @@ import com.tx.report.parameter.ParameterSource;
 import com.tx.report.parameter.ParameterType;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -21,6 +22,18 @@ import java.util.Set;
 public record ReportDefinition(String reportId, String owner, String datasource, int queryTimeoutSeconds, boolean snapshot,
                                List<Parameter> parameters, List<Dataset> datasets, Output output,
                                Destination destination) {
+
+    /** Supplied for every report, without being declared: {@code {{REPORT_ID}}}, {@code :REPORT_ID}, {@code {REPORT_ID}}. */
+    public static final String REPORT_ID = "REPORT_ID";
+
+    /** The declared parameters, after the ones every report has. */
+    public List<Parameter> allParameters() {
+        List<Parameter> all = new ArrayList<>();
+        all.add(new Parameter(REPORT_ID, ParameterType.STRING, ParameterSource.FIXED, false, false, null, null, List.of(),
+                null, false, null, reportId, false, null, null, null));
+        all.addAll(parameters);
+        return all;
+    }
 
     /** The database a dataset reads: its own, or else the report's. */
     public String datasourceOf(Dataset dataset) {

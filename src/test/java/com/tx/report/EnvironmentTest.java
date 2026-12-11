@@ -51,10 +51,34 @@ class EnvironmentTest extends EngineFixture {
         assertEquals(List.of(), files("output"));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "''  | one  | 0 | started in environment one",
+            "''  | TWO  | 0 | started in environment two",
+            "two | Two  | 0 | started in environment two",
+            "two | ''   | 0 | started in environment two",
+            "two | one  | 3 | the job asks for environment one, but this server only runs two",
+            "''  | ''   | 3 | REPORT_ENV is not set",
+            "''  | prod | 3 | application-prod.yaml does not exist",
+            "''  | ../x | 3 | may only contain letters"})
+    void aJobChoosesOnlyWhereTheServerDoesNot(String server, String job, int exitCode, String message,
+                                              CapturedOutput console) throws Exception {
+        environment("one", "${report.home}/one");
+        environment("two", "${report.home}/two");
+        System.setProperty("report.env", server);
+        assertEquals(exitCode, run(RUN[0], RUN[1], RUN[2], "--REPORT_ENV=" + job));
+        assertTrue(console.getAll().contains(message), console.getAll());
+        for (String environment : List.of("one", "two")) {
+            assertEquals(message.endsWith("started in environment " + environment) ? 1 : 0, files(environment).size(), environment);
+        }
+    }
+
     @Test
-    void controlMCannotChooseTheEnvironment(CapturedOutput console) {
-        assertEquals(3, run("--REPORT_ID=SALES_QTR", "--REPORT_YEAR=2025", "--REPORT_QUARTER=4", "--REPORT_ENV=prod"));
-        assertTrue(console.getOut().contains("REPORT_ENV is not an input parameter"), console.getOut());
+    void oneEnvironmentOfASharedServerCanBeChecked(CapturedOutput console) throws Exception {
+        environment("one", "${report.home}/one");
+        System.setProperty("report.env", "");
+        assertEquals(0, run("--CHECK_CONFIG=true", "--REPORT_ENV=one"));
+        assertTrue(console.getOut().contains("Checking the configuration of environment one"), console.getOut());
     }
 
     @Test

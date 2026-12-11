@@ -148,7 +148,7 @@ public class ConfigurationCheck {
      */
     private void checkTemplate(ReportDefinition report, List<String> problems) {
         Map<String, Object> samples = new LinkedHashMap<>();
-        report.parameters().forEach(parameter -> samples.put(parameter.name(), ParameterValue.sample(parameter)));
+        report.allParameters().forEach(parameter -> samples.put(parameter.name(), ParameterValue.sample(parameter)));
         Map<String, List<Map<String, Object>>> noRows = new LinkedHashMap<>();
         report.datasets().forEach(dataset -> noRows.put(dataset.name(), List.of()));
         try {

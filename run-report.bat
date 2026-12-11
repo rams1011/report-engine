@@ -2,8 +2,9 @@
 rem Runs one report. Control-M passes every value as --NAME=value, for example:
 rem   run-report.bat --REPORT_ID=MY_REPORT --REPORT_YEAR=2025 --REPORT_QUARTER=4
 rem
-rem Required environment variable, set once on the server:
+rem Environment variable for a server that runs only one environment:
 rem   REPORT_ENV        this server's environment: dev, uat or prod (settings: config\application-<environment>.yaml)
+rem                     On a server that runs several, leave it out and pass --REPORT_ENV=uat in each job.
 rem Optional ones:
 rem   REPORT_HOME       folder holding config\ and logs\   (default: this file's folder)
 rem   REPORT_JAR        the application                    (default: report-engine.jar next to this file)
