@@ -13,6 +13,7 @@ import java.sql.PreparedStatement;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A report with a list, a server's value and a lookup, defined in YAML files and in database tables. */
@@ -84,12 +85,41 @@ class ParametersAndStoresTest extends EngineFixture {
     }
 
     @Test
-    void aLookupNeedsNoColumnNameButOnlyOneColumn(CapturedOutput console) throws Exception {
+    void aLookupWithOneColumnNeedsNoColumnName() throws Exception {
         write("definitions/sql/open-period.sql", "SELECT MAX(starts_on) FROM period WHERE region = :REGION");
         assertEquals(0, run(RUN));
-        write("definitions/sql/open-period.sql", "SELECT region, starts_on FROM period");
+    }
+
+    @Test
+    void oneQueryFillsSeveralParametersAndRunsOnce(CapturedOutput console) throws Exception {
+        write("definitions/reports/SALES_OPEN.yaml", REPORT.replace(
+                "  - { name: PERIOD_END,   type: LocalDate, source: derived, expression: \"quarterEnd(2025, 4)\" }",
+                "  - { name: PERIOD_END,   type: LocalDate, source: lookup, query: sql/open-period.sql }\n"
+                        + "  - { name: SECRET,       type: String,    source: lookup, query: sql/open-period.sql, sensitive: true }"));
+        write("definitions/sql/open-period.sql", """
+                SELECT starts_on AS period_start, DATEADD(DAY, 91, starts_on) AS PERIOD_END, CONCAT(region, 'x9') AS Secret, region
+                FROM   period WHERE region = :REGION""");
+        assertEquals(0, run(RUN));
+        String out = console.getOut();
+        assertEquals(List.of(List.of("Laptop", "700"), List.of("Mouse", "20.5")), rows("Laptop-Mouse-Too early.xlsx").subList(2, 4));
+        assertTrue(out.contains("PERIOD_START = 2025-10-01 (lookup)"), out);
+        assertTrue(out.contains("PERIOD_END = 2025-12-31 (lookup)"), out);
+        assertTrue(out.contains("SECRET = (hidden) (lookup)"), out);
+        assertFalse(out.contains("007x9"), out);
+        assertEquals(1, out.split("running sql/open-period.sql", -1).length - 1, out);
+        assertTrue(out.contains("Lookup PERIOD_START, PERIOD_END, SECRET: running sql/open-period.sql"), out);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "SELECT region, starts_on FROM period                    | sql/open-period.sql gives the columns REGION, STARTS_ON, but none is called PERIOD_START",
+            "SELECT starts_on AS period_start, region AS PERIOD_START FROM period | sql/open-period.sql gives the column PERIOD_START twice",
+            "SELECT NULL AS PERIOD_START, region FROM period         | sql/open-period.sql gave no value (NULL)"})
+    void aLookupWithSeveralColumnsNeedsOneNamedLikeIt(String query, String message, CapturedOutput console) throws Exception {
+        write("definitions/sql/open-period.sql", query);
         assertEquals(3, run(RUN));
-        assertTrue(console.getOut().contains("sql/open-period.sql must give one column, but gave 2"), console.getOut());
+        assertTrue(console.getOut().contains(message), console.getOut());
+        assertEquals(List.of(), files("output"));
     }
 
     @Test

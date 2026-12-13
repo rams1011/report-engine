@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +54,8 @@ public class ParameterResolver {
     private Map<String, Object> resolve(ReportDefinition report, Map<String, String> inputs, LocalDateTime runTimestamp,
                                         boolean withLookups, List<String> problems) {
         Map<String, Object> values = new LinkedHashMap<>();
+        // By database and query: lookups that share one run it once and take a column each.
+        Map<List<String>, LookupQuery.Row> rows = new HashMap<>();
         for (Parameter parameter : report.allParameters()) {
             Object value = null;
             try {
@@ -64,7 +67,7 @@ public class ParameterResolver {
                         case RUN_TIMESTAMP -> runTimestamp;
                     };
                     case DERIVED -> derived(parameter, values);
-                    case LOOKUP -> withLookups ? lookup(report, parameter, values) : null;
+                    case LOOKUP -> withLookups ? lookup(report, parameter, values, rows) : null;
                 };
             } catch (IllegalArgumentException invalid) {
                 problems.add(parameter.name() + ": " + (parameter.sensitive() && hasValue(parameter, inputs)
@@ -122,8 +125,19 @@ public class ParameterResolver {
         return ParameterValue.check(parameter, result);
     }
 
-    private Object lookup(ReportDefinition report, Parameter parameter, Map<String, Object> earlier) {
-        Object found = lookups.find(report, parameter, Collections.unmodifiableMap(earlier));
+    private Object lookup(ReportDefinition report, Parameter parameter, Map<String, Object> earlier,
+                          Map<List<String>, LookupQuery.Row> rows) {
+        LookupQuery.Row row = rows.computeIfAbsent(List.of(report.datasourceOf(parameter), parameter.query()),
+                key -> lookups.find(report, parameter, Collections.unmodifiableMap(earlier)));
+        Object found;
+        try {
+            found = row.valueFor(parameter.name());
+        } catch (IllegalArgumentException noColumn) {
+            throw new IllegalArgumentException(parameter.query() + " " + noColumn.getMessage(), noColumn);
+        }
+        if (found == null) {
+            throw new IllegalArgumentException(parameter.query() + " gave no value (NULL)");
+        }
         try {
             return ParameterValue.check(parameter, parameter.type().convert(found));
         } catch (IllegalArgumentException invalid) {

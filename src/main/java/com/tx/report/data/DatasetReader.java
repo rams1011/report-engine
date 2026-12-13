@@ -2,6 +2,7 @@ package com.tx.report.data;
 
 import com.tx.report.definition.ReportDefinition;
 import com.tx.report.definition.SqlText;
+import com.tx.report.parameter.LookupQuery;
 import com.tx.report.parameter.ParameterLog;
 import com.tx.report.run.ExitCode;
 import com.tx.report.run.ReportException;
@@ -73,15 +74,15 @@ public class DatasetReader {
     }
 
     /**
-     * Runs a query that gives one value, so its column needs no name: {@code SELECT MAX(closed_on) FROM period}.
+     * Runs a query that gives one row. With one column, the column needs no name: {@code SELECT MAX(closed_on) FROM period}.
      *
-     * @throws IllegalArgumentException if it does not give exactly one value
+     * @throws IllegalArgumentException if it does not give exactly one row, or two columns have the same name
      */
-    Object readValue(Query query) {
+    LookupQuery.Row readRow(Query query) {
         long started = System.nanoTime();
-        Object value = run(query, 1, DatasetReader::readOnlyValue);
+        LookupQuery.Row row = run(query, 1, DatasetReader::readOnlyRow);
         log.info("{}: found in {} s", StringUtils.capitalize(query.what()), RunLog.seconds(started));
-        return value;
+        return row;
     }
 
     private <T> T run(Query query, int maxRows, ResultSetExtractor<T> extractor) {
@@ -116,22 +117,28 @@ public class DatasetReader {
         return message;
     }
 
-    private static Object readOnlyValue(ResultSet rows) throws SQLException {
-        int columns = rows.getMetaData().getColumnCount();
-        if (columns != 1) {
-            throw new IllegalArgumentException("must give one column, but gave " + columns);
+    private static LookupQuery.Row readOnlyRow(ResultSet rows) throws SQLException {
+        ResultSetMetaData metaData = rows.getMetaData();
+        List<String> columns = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (int i = 1; i <= metaData.getColumnCount(); i++) {
+            String label = JdbcUtils.lookupColumnName(metaData, i);
+            if (metaData.getColumnCount() > 1 && label != null && !seen.add(label.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("gives the column " + label + " twice; rename one with AS");
+            }
+            columns.add(label);
         }
         if (!rows.next()) {
             throw new IllegalArgumentException("must give one row, but gave none");
         }
-        Object value = plain(JdbcUtils.getResultSetValue(rows, 1));
+        List<Object> values = new ArrayList<>();
+        for (int i = 1; i <= columns.size(); i++) {
+            values.add(plain(JdbcUtils.getResultSetValue(rows, i)));
+        }
         if (rows.next()) {
             throw new IllegalArgumentException("must give one row, but gave several");
         }
-        if (value == null) {
-            throw new IllegalArgumentException("gave no value (NULL)");
-        }
-        return value;
+        return new LookupQuery.Row(columns, values);
     }
 
     private static List<Map<String, Object>> readRows(ResultSet rows, List<String> columns, int maxRows,

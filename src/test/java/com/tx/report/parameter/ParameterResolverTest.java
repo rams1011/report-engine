@@ -158,7 +158,7 @@ class ParameterResolverTest {
         EngineSettings settings = new EngineSettings("test", null, Map.of(), Map.of(), Map.of("REGION", "MA,NH", "BAD", "x"));
         LookupQuery lookups = (report, parameter, earlier) -> {
             assertNotNull(found, "no query may run");
-            return found;
+            return new LookupQuery.Row(List.of("VALUE"), List.of(found));
         };
         return new ParameterResolver(settings, lookups).resolve(
                 new ReportDefinition("R", "o", "DB", 1, false, List.of(parameters), List.of(), null, null), inputs, NOW);

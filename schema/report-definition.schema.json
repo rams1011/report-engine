@@ -126,7 +126,7 @@
           "examples": ["quarterStart(REPORT_YEAR, REPORT_QUARTER)", "monthEnd(REPORT_YEAR, REPORT_MONTH)", "format(PERIOD_END, 'MM/yyyy')"]
         },
         "query": {
-          "description": "Only for source lookup: SQL file, such as sql/closed.sql, in the definitions folder or the vertical's folder. The query must give one row with one column, and may use parameters above this one.",
+          "description": "Only for source lookup: SQL file, such as sql/closed.sql, in the definitions folder or the vertical's folder. The query must give one row. With several columns, each lookup with the same query takes the column named like itself, and the query runs once. It may use parameters above this one.",
           "allOf": [{ "$ref": "#/definitions/sqlFile" }]
         },
         "datasource": {
