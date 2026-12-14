@@ -1,6 +1,7 @@
 package com.tx.report.definition.yaml;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tx.report.DatabaseSettings;
 import com.tx.report.EngineSettings;
 import com.tx.report.definition.ReportDefinition;
 import com.tx.report.definition.ReportDefinitionStore;
@@ -23,6 +24,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -52,7 +54,6 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
 
     private static final String EXTENSION = ".yaml";
     private static final int FORMAT_VERSION = 1;
-    private static final int DEFAULT_TIMEOUT_SECONDS = 300;
 
     private static final YAMLMapper YAML = YAMLMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -63,9 +64,11 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
     private static final Set<String> NOT_VERTICALS = Set.of("reports", "sql", "templates");
 
     private final Path folder;
+    private final DatabaseSettings database;
 
     YamlReportDefinitionStore(EngineSettings settings) {
         this.folder = settings.requiredDefinitionsFolder();
+        this.database = settings.database();
     }
 
     /** @param vertical {@code ""} for a shared report, else the vertical's folder name */
@@ -227,8 +230,7 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
                 throw ReportException.invalid(file + " has problems", problems);
             }
             return new ReportDefinition(report.reportId, report.owner, report.datasource,
-                    report.queryTimeoutSeconds == null ? DEFAULT_TIMEOUT_SECONDS : report.queryTimeoutSeconds,
-                    Boolean.TRUE.equals(report.snapshot),
+                    database.overriddenBy(report.database == null ? DatabaseSettings.NONE : report.database.settings()),
                     List.copyOf(parameters), List.copyOf(datasets), output,
                     report.destination == null ? null
                             : new ReportDefinition.Destination(report.destination.target, report.destination.path));
@@ -256,9 +258,23 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
 
     // The shape of the file: the names here are the keys people write.
 
-    record Report(Integer formatVersion, String reportId, String owner, String datasource, Integer queryTimeoutSeconds,
-                  Boolean snapshot, List<Parameter> parameters, LinkedHashMap<String, Dataset> datasets, Output output,
+    record Report(Integer formatVersion, String reportId, String owner, String datasource, Database database,
+                  List<Parameter> parameters, LinkedHashMap<String, Dataset> datasets, Output output,
                   Destination destination) {
+    }
+
+    /** Each one left out keeps the environment's setting. */
+    record Database(Integer connectionTimeoutSeconds, Integer queryTimeoutSeconds, Integer checkTimeoutSeconds,
+                    Boolean snapshot) {
+
+        DatabaseSettings settings() {
+            return new DatabaseSettings(seconds(connectionTimeoutSeconds), seconds(queryTimeoutSeconds),
+                    seconds(checkTimeoutSeconds), snapshot);
+        }
+
+        private static Duration seconds(Integer seconds) {
+            return seconds == null ? null : Duration.ofSeconds(seconds);
+        }
     }
 
     record Parameter(String name, String type, String source, Boolean multiple, Boolean sensitive, BigDecimal min, BigDecimal max,

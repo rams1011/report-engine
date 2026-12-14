@@ -50,8 +50,11 @@ class ReportDefinitionSchemaTest {
             reportId: FULL
             owner: finance
             datasource: SALES_DB
-            queryTimeoutSeconds: 60
-            snapshot: true
+            database:
+              connectionTimeoutSeconds: 20
+              queryTimeoutSeconds: 60
+              checkTimeoutSeconds: 30
+              snapshot: true
             parameters:
               - { name: YEAR,   type: Integer,    source: input, required: true, min: 2000, max: 2100 }
               - { name: STATES, type: String,     source: input, default: "MA,NH", multiple: true, allowed: [MA, NH], pattern: "[A-Z]{2}" }
@@ -107,6 +110,10 @@ class ReportDefinitionSchemaTest {
             "owner: finance                    | 'owner: \" \"'",
             "formatVersion: 1                  | formatVersion: 2",
             "queryTimeoutSeconds: 60           | queryTimeoutSeconds: 0",
+            "connectionTimeoutSeconds: 20      | connectionTimeoutSeconds: 0",
+            "checkTimeoutSeconds: 30           | checkTimeoutSeconds: 0",
+            "snapshot: true                    | snapshot: yes please",
+            "snapshot: true                    | snapshots: true",
             "name: YEAR,                       | name: 2YEAR,",
             "name: TAX_ID                      | name: REPORT_ID",
             "type: BigDecimal                  | type: Decimal",

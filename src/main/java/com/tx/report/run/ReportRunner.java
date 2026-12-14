@@ -97,7 +97,7 @@ public class ReportRunner {
         log.info("Inputs: {}", ParameterLog.inputs(report, commandLine.inputs()));
         // Every name is looked up before the first query runs, which may be a lookup.
         destinations.require(report.destination().target());
-        report.datasources().forEach(name -> dataSources.get(name, report.reportId()));
+        report.datasources().forEach(name -> dataSources.get(name, report));
         Map<String, Object> values = parameters.resolve(report, commandLine.inputs(),
                 LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
         log.info("Parameters:{}", values.isEmpty() ? " none" : ParameterLog.all(report, values));

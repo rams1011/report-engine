@@ -28,8 +28,8 @@ public class ReportConnections {
     }
 
     public synchronized DataSource get(String name, ReportDefinition report) {
-        DataSource dataSource = dataSources.get(name, report.reportId());
-        return report.snapshot() ? snapshots.computeIfAbsent(name, key -> new Snapshot(dataSource)) : dataSource;
+        DataSource dataSource = dataSources.get(name, report);
+        return report.database().isSnapshot() ? snapshots.computeIfAbsent(name, key -> new Snapshot(dataSource)) : dataSource;
     }
 
     /** Ends the snapshots. Called as soon as everything is read: the database keeps old data for them. */

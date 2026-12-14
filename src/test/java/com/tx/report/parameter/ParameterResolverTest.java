@@ -158,6 +158,6 @@ class ParameterResolverTest {
             return new LookupQuery.Row(List.of("VALUE"), List.of(found));
         };
         return new ParameterResolver(settings, lookups).resolve(
-                new ReportDefinition(REPORT_ID, "o", "DB", 1, false, List.of(parameters), List.of(), null, null), inputs, NOW);
+                new ReportDefinition(REPORT_ID, "o", "DB", TestSettings.DATABASE, List.of(parameters), List.of(), null, null), inputs, NOW);
     }
 }

@@ -26,16 +26,31 @@
       "type": "string",
       "pattern": "\\S"
     },
-    "queryTimeoutSeconds": {
-      "description": "The longest time one query may take. 300 if left out.",
-      "type": "integer",
-      "minimum": 1,
-      "default": 300
-    },
-    "snapshot": {
-      "description": "true: all queries on one database see the data as it was when the first one started. On SQL Server, a DBA must allow snapshot isolation for the database.",
-      "type": "boolean",
-      "default": false
+    "database": {
+      "description": "How this report uses its databases. Each key left out keeps the environment's report.database setting.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "connectionTimeoutSeconds": {
+          "description": "The longest wait for a connection; after that the run fails with exit code 1. Environment default: report.database.connection-timeout (15s).",
+          "type": "integer",
+          "minimum": 1
+        },
+        "queryTimeoutSeconds": {
+          "description": "The longest time one query may take. Environment default: report.database.query-timeout (300s).",
+          "type": "integer",
+          "minimum": 1
+        },
+        "checkTimeoutSeconds": {
+          "description": "The longest wait for a database to answer --CHECK_CONFIG=true. Environment default: report.database.check-timeout (10s).",
+          "type": "integer",
+          "minimum": 1
+        },
+        "snapshot": {
+          "description": "true: all queries on one database see the data as it was when the first one started. On SQL Server, a DBA must allow snapshot isolation for the database. Environment default: report.database.snapshot (false).",
+          "type": "boolean"
+        }
+      }
     },
     "parameters": {
       "description": "Resolved from top to bottom. Use them as :NAME in SQL, {{NAME}} in the template, and {NAME} in fileName and path. REPORT_ID, the reportId, is always there without being declared.",

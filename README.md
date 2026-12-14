@@ -151,7 +151,7 @@ formatVersion: 1
 reportId: QSALL7
 owner: finance-reports
 datasource: POLICY_DB
-snapshot: true
+database: { snapshot: true }
 
 parameters:
   - { name: REPORT_YEAR,   type: Integer,       source: input,   required: true, min: 2000, max: 2100 }
@@ -175,7 +175,7 @@ destination: { target: FINANCE_REPORTS, path: "all7/{REPORT_YEAR}" }
 ```
 
 - `whenEmpty: FAIL`: a year without any premium or surcharge means that something is wrong, so the run fails instead of sending an empty report.
-- `snapshot: true` makes each database's queries see one moment. `POLICY_DB` and `SURCHARGE_DB` have separate snapshots ([Section 7.3](#73-consistent-data-snapshot)).
+- `database: { snapshot: true }` makes each database's queries see one moment. `POLICY_DB` and `SURCHARGE_DB` have separate snapshots ([Section 7.3](#73-consistent-data-snapshot)).
 
 **`sql\all7-dwp.sql`**, on `POLICY_DB`
 
@@ -263,8 +263,7 @@ For a month without surcharges, row 14's message is shown instead of the surchar
 | `reportId` | yes | | the report's ID, the same as the file name without `.yaml` |
 | `owner` | yes | | the team responsible, such as `finance-reports` |
 | `datasource` | yes | | the database for every query that doesn't name its own, such as `POLICY_DB` ([Section 11](#11-environments)) |
-| `queryTimeoutSeconds` | | `300` | the longest time one query may take |
-| `snapshot` | | `false` | all queries on one database see the same moment ([Section 7](#7-queries)) |
+| `database` | | the environment's | timeouts and `snapshot` for this report's databases ([Section 7.4](#74-database-settings)) |
 | `parameters` | | none | [Section 6](#6-parameters) |
 | `datasets` | yes, at least one | | the queries by name ([Section 7](#7-queries)) |
 | `output` | yes | | the template and file ([Section 8](#8-the-excel-template), [Section 9](#9-file-name-and-destination)) |
@@ -449,7 +448,7 @@ The query may only use parameters above the first of them. Other columns are ign
 
 ```yaml
 datasource: POLICY_DB
-snapshot: true
+database: { snapshot: true }
 
 datasets:
   totals:    { query: ../sql/all7-totals.sql, shape: row }                   # one row: {{totals.WRITTEN_PREMIUM}}
@@ -481,13 +480,29 @@ Each dataset and lookup can name its own `datasource`: QSALL7 reads premiums fro
 
 ### 7.3 Consistent data (`snapshot`)
 
-With `snapshot: true`, all queries on one database, lookups included, see the data as it was when the first one started. A total then matches its details even if the data changes during the run. Two databases have separate snapshots: in QSALL7, the premiums and the surcharges are each consistent, but may be read a moment apart.
+With `database: { snapshot: true }`, all queries on one database, lookups included, see the data as it was when the first one started. A total then matches its details even if the data changes during the run. Two databases have separate snapshots: in QSALL7, the premiums and the surcharges are each consistent, but may be read a moment apart.
 
 On SQL Server, a DBA must allow it once per database: `ALTER DATABASE ... SET ALLOW_SNAPSHOT_ISOLATION ON`. Without that, the run fails with SQL Server's message. The check doesn't find this.
 
-### 7.4 Limits and missing data
+### 7.4 Database settings
 
-- **`queryTimeoutSeconds`** (default 300) applies to each query.
+The environment's `report.database` settings are the defaults ([Section 11](#11-environments)). A report's `database:` block changes any of them for that report only; each key left out keeps the environment's value.
+
+```yaml
+datasource: POLICY_DB
+database:
+  connectionTimeoutSeconds: 30   # default 15: the longest wait for a connection; after that, exit code 1
+  queryTimeoutSeconds: 900       # default 300: the longest time one query may take
+  checkTimeoutSeconds: 20        # default 10: the longest wait for a database to answer --CHECK_CONFIG=true
+  snapshot: true                 # default false: Section 7.3
+```
+
+- The settings apply to every database the report reads, lookups included.
+- Each timeout must be at least 1 second; otherwise the run ends with exit code 3.
+- Which server and database a name such as `POLICY_DB` stands for stays in the environment's settings, because it differs between DEV, UAT and PROD while the definition is the same everywhere. To read another database, a report or dataset names another `datasource` ([Section 7.2](#72-several-databases)).
+
+### 7.5 Limits and missing data
+
 - **`output.maxRows`** (default 20,000) is the most rows all `rows` datasets may have together. With more, the run fails with exit code 2: a report is never cut short. 20,000 rows of 12 columns work with the default 512 MB of memory. For a higher limit, give Java more memory with `REPORT_JAVA_OPTS`.
 - **`output.whenEmpty`** decides what happens if no dataset has rows:
 
@@ -657,14 +672,18 @@ report:
 ```
 
 - `${report.home}` stands for the engine's folder, the one with `config` and `logs`.
-- **Connection timeouts** have built-in defaults. An environment can change them:
+- **Database settings** have built-in defaults, which every report uses unless its own `database:` block changes them ([Section 7.4](#74-database-settings)). An environment can change the defaults:
 
   ```yaml
   report:
-    connections:
-      timeout: 15s         # the longest wait for a connection; after that the run ends with exit code 1
-      check-timeout: 10s   # the longest wait for a database to answer --CHECK_CONFIG=true
+    database:
+      connection-timeout: 15s   # the longest wait for a connection; after that the run ends with exit code 1
+      query-timeout: 300s       # the longest time one query may take
+      check-timeout: 10s        # the longest wait for a database to answer --CHECK_CONFIG=true
+      snapshot: false           # all queries on one database see the same moment
   ```
+
+  Each timeout must be at least `1s`; otherwise the engine doesn't start.
 - Passwords aren't supported yet, and one in the address is refused. Use integrated security: the server needs the SQL Server driver's `mssql-jdbc_auth` DLL on its path, and the service account needs read access.
 
 **Which environment runs:** `REPORT_ENV` chooses the file; `uat` reads `application-uat.yaml`.

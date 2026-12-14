@@ -1,30 +1,40 @@
 package com.tx.report.data;
 
 import com.microsoft.sqlserver.jdbc.SQLServerConnection;
+import com.tx.report.DatabaseSettings;
 import com.tx.report.EngineSettings;
 import com.tx.report.ReportEngineApplication;
 import com.tx.report.TestSettings;
+import com.tx.report.definition.ReportDefinition;
 import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import microsoft.sql.DateTimeOffset;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What can be checked for SQL Server without a server. */
 class ConfiguredDataSourcesTest {
 
     private static final String REPORT_ID = "SALES";
+    private static final String H2_NAME = "DB";
+    /** Never connected to: the pool connects with the first query. */
+    private static final String H2_URL = "jdbc:h2:mem:timeouts";
 
     @Test
     void sqlServerSeesWhichReportIsRunning() {
         HikariConfig config = ConfiguredDataSources.config("DB",
                 new EngineSettings.Database("jdbc:sqlserver://db;databaseName=policy;integratedSecurity=true"),
-                TestSettings.CONNECTIONS, REPORT_ID);
+                TestSettings.DATABASE.connectionTimeout(), REPORT_ID);
         assertEquals(ReportEngineApplication.NAME + ":" + REPORT_ID, config.getDataSourceProperties().get("applicationName"));
-        assertEquals(TestSettings.CONNECTIONS.timeout().toMillis(), config.getConnectionTimeout());
+        assertEquals(TestSettings.DATABASE.connectionTimeout().toMillis(), config.getConnectionTimeout());
         assertTrue(config.isReadOnly());
     }
 
@@ -44,5 +54,28 @@ class ConfiguredDataSourcesTest {
     void sqlServerDateTimeOffsetBecomesAStandardJavaDate() {
         OffsetDateTime value = OffsetDateTime.parse("2026-10-31T14:30:00+05:30");
         assertEquals(value, DatasetReader.plain(DateTimeOffset.valueOf(value)));
+    }
+
+    @Test
+    void eachReportGetsItsOwnConnectionTimeout() {
+        Duration longer = TestSettings.DATABASE.connectionTimeout().multipliedBy(2);
+        ConfiguredDataSources dataSources = new ConfiguredDataSources(new EngineSettings(TestSettings.ENVIRONMENT, null,
+                Map.of(H2_NAME, new EngineSettings.Database(H2_URL)), Map.of(), Map.of(), TestSettings.DATABASE));
+        try {
+            HikariDataSource standard = (HikariDataSource) dataSources.get(H2_NAME, report(DatabaseSettings.NONE));
+            HikariDataSource own = (HikariDataSource) dataSources.get(H2_NAME,
+                    report(new DatabaseSettings(longer, null, null, null)));
+            assertEquals(TestSettings.DATABASE.connectionTimeout().toMillis(), standard.getConnectionTimeout());
+            assertEquals(longer.toMillis(), own.getConnectionTimeout());
+            assertSame(standard, dataSources.get(H2_NAME, report(DatabaseSettings.NONE)), "one pool per timeout");
+        } finally {
+            dataSources.close();
+        }
+    }
+
+    /** A report whose own settings are {@code own}, as the definition store gives it. */
+    private static ReportDefinition report(DatabaseSettings own) {
+        return new ReportDefinition(REPORT_ID, "o", H2_NAME, TestSettings.DATABASE.overriddenBy(own),
+                List.of(), List.of(), null, null);
     }
 }

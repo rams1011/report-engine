@@ -1,5 +1,6 @@
 package com.tx.report.definition;
 
+import com.tx.report.DatabaseSettings;
 import com.tx.report.definition.ReportDefinition.Dataset;
 import com.tx.report.definition.ReportDefinition.Output;
 import com.tx.report.definition.ReportDefinition.Parameter;
@@ -35,6 +36,9 @@ public class DefinitionValidator {
     /** Names are used in SQL, in templates and on the command line. */
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
+    /** The report's own database settings, as the YAML writes them. */
+    private static final String DATABASE = "database.";
+
     private static final int EXCEL_ROWS = 1_048_576;
     /** The only kind of file so far. */
     private static final String EXCEL_EXTENSION = ".xlsx";
@@ -60,9 +64,10 @@ public class DefinitionValidator {
         if (isBlank(report.datasource())) {
             problems.add("datasource is missing");
         }
-        if (report.queryTimeoutSeconds() < 1) {
-            problems.add("queryTimeoutSeconds must be at least 1");
-        }
+        // The environment's own settings were checked at startup, so a timeout that is too short is the report's.
+        report.database().tooShort(DATABASE + "connectionTimeoutSeconds", DATABASE + "queryTimeoutSeconds",
+                DATABASE + "checkTimeoutSeconds").forEach(name -> problems.add(name + " must be at least "
+                + DatabaseSettings.MIN_TIMEOUT.toSeconds()));
         Set<String> names = new HashSet<>();
         Map<String, Parameter> parameters = new LinkedHashMap<>();
         Parameter reportId = report.allParameters().get(0);

@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -43,7 +44,10 @@ public class ConfigurationCheck {
     private final List<ReportWriter> writers;
     private final Destinations destinations;
     private final String environment;
-    private final int checkSeconds;
+
+    /** A database is tried again only by a report with other timeouts. */
+    private record Attempt(String name, Duration connectionTimeout, Duration checkTimeout) {
+    }
 
     ConfigurationCheck(ReportDefinitionStore definitions, DefinitionValidator validator, ParameterResolver parameters,
                        DataSourceProvider dataSources, List<ReportWriter> writers, Destinations destinations,
@@ -55,7 +59,6 @@ public class ConfigurationCheck {
         this.writers = writers;
         this.destinations = destinations;
         this.environment = settings.env();
-        this.checkSeconds = Math.toIntExact(Math.max(1, settings.connections().checkTimeout().toSeconds()));
     }
 
     /** @throws ReportException with exit code 3 if anything is wrong; the problems have been logged */
@@ -67,7 +70,7 @@ public class ConfigurationCheck {
         }
         log.info("Checking the configuration of environment {}", environment);
         // Each database and folder is tried once, however many reports use it: an unreachable one takes a while.
-        Map<String, Optional<String>> connections = new HashMap<>();
+        Map<Attempt, Optional<String>> connections = new HashMap<>();
         Map<String, Optional<String>> folders = new HashMap<>();
         int failed = 0;
         for (String reportId : reportIds) {
@@ -79,7 +82,7 @@ public class ConfigurationCheck {
         log.info("Reports checked: {}, no problems", reportIds.size());
     }
 
-    private boolean check(String reportId, Map<String, Optional<String>> connections, Map<String, Optional<String>> folders) {
+    private boolean check(String reportId, Map<Attempt, Optional<String>> connections, Map<String, Optional<String>> folders) {
         List<String> problems = new ArrayList<>();
         try {
             ReportDefinition report = definitions.load(reportId);
@@ -116,9 +119,10 @@ public class ConfigurationCheck {
         }
     }
 
-    private void checkConnections(ReportDefinition report, Map<String, Optional<String>> connections, List<String> problems) {
+    private void checkConnections(ReportDefinition report, Map<Attempt, Optional<String>> connections, List<String> problems) {
         for (String name : report.datasources()) {
-            connections.computeIfAbsent(name, key -> connect(name, report.reportId())).ifPresent(problems::add);
+            Attempt attempt = new Attempt(name, report.database().connectionTimeout(), report.database().checkTimeout());
+            connections.computeIfAbsent(attempt, key -> connect(name, report)).ifPresent(problems::add);
         }
     }
 
@@ -131,9 +135,9 @@ public class ConfigurationCheck {
         }
     }
 
-    private Optional<String> connect(String name, String reportId) {
-        try (Connection connection = dataSources.get(name, reportId).getConnection()) {
-            return connection.isValid(checkSeconds) ? Optional.empty()
+    private Optional<String> connect(String name, ReportDefinition report) {
+        try (Connection connection = dataSources.get(name, report).getConnection()) {
+            return connection.isValid(report.database().checkTimeoutSeconds()) ? Optional.empty()
                     : Optional.of("data source " + name + " does not answer");
         } catch (ReportException unknown) {
             return Optional.of(unknown.getMessage());

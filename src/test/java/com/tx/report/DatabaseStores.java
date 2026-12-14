@@ -53,7 +53,7 @@ final class DatabaseStores {
                     (row, i) -> new Dataset(row.getString("name"), row.getString("query"), null,
                             ReportDefinition.Shape.ROWS), reportId);
             return database().query("SELECT * FROM report WHERE id = ?",
-                    (row, i) -> new ReportDefinition(row.getString("id"), row.getString("owner"), row.getString("datasource"), QUERY_TIMEOUT_SECONDS, false,
+                    (row, i) -> new ReportDefinition(row.getString("id"), row.getString("owner"), row.getString("datasource"), TestSettings.DATABASE,
                             parameters, datasets, new Output(ReportDefinition.OutputType.TEMPLATE, row.getString("template"),
                             row.getString("file_name"), Output.DEFAULT_MAX_ROWS, ReportDefinition.WhenEmpty.PRODUCE, ReportDefinition.TextFormats.DEFAULT),
                             new ReportDefinition.Destination(row.getString("destination"), null)), reportId)

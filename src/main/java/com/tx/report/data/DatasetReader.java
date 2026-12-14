@@ -92,11 +92,11 @@ public class DatasetReader {
         ReportDefinition report = query.report();
         String sql = resources.readText(query.file());
         JdbcTemplate jdbc = new JdbcTemplate(connections.get(query.datasource(), report));
-        jdbc.setQueryTimeout(report.queryTimeoutSeconds());
+        jdbc.setQueryTimeout(report.database().queryTimeoutSeconds());
         // One more than allowed shows that there are too many, without the database sending all of them.
         jdbc.setMaxRows(maxRows + 1);
         log.info("{}: running {} on {} ({}), at most {} s{}  With {}{}{}", StringUtils.capitalize(query.what()), query.file(),
-                query.datasource(), dataSources.describe(query.datasource()), report.queryTimeoutSeconds(), System.lineSeparator(),
+                query.datasource(), dataSources.describe(query.datasource()), report.database().queryTimeoutSeconds(), System.lineSeparator(),
                 ParameterLog.values(report, new SqlText(sql).parameters(), query.values()), System.lineSeparator(),
                 sql.strip().indent(4).stripTrailing());
         try {

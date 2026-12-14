@@ -2,18 +2,23 @@ package com.tx.report.data;
 
 import com.tx.report.EngineSettings;
 import com.tx.report.ReportEngineApplication;
+import com.tx.report.definition.ReportDefinition;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/** Data sources from this server's settings. Each is created the first time a report asks for it. */
+/**
+ * Data sources from this server's settings. Each is created the first time a report asks for it, with that report's
+ * connection timeout; the configuration check asks for one with several timeouts.
+ */
 @Component
 class ConfiguredDataSources implements DataSourceProvider {
 
@@ -29,18 +34,21 @@ class ConfiguredDataSources implements DataSourceProvider {
     private static final String DATABASE_PART = "database(name)?\\s*=.*";
 
     private final Map<String, EngineSettings.Database> databases;
-    private final EngineSettings.Connections connections;
-    private final Map<String, HikariDataSource> open = new HashMap<>();
+    private final Map<Pool, HikariDataSource> open = new HashMap<>();
+
+    private record Pool(String name, Duration connectionTimeout) {
+    }
 
     ConfiguredDataSources(EngineSettings settings) {
         this.databases = settings.datasources();
-        this.connections = settings.connections();
     }
 
     @Override
-    public synchronized DataSource get(String name, String reportId) {
+    public synchronized DataSource get(String name, ReportDefinition report) {
         EngineSettings.Database database = EngineSettings.named(databases, name, "This server has no data source " + name);
-        return open.computeIfAbsent(name, key -> new HikariDataSource(config(name, database, connections, reportId)));
+        Duration timeout = report.database().connectionTimeout();
+        return open.computeIfAbsent(new Pool(name, timeout),
+                key -> new HikariDataSource(config(name, database, timeout, report.reportId())));
     }
 
     @Override
@@ -57,14 +65,13 @@ class ConfiguredDataSources implements DataSourceProvider {
                 .findFirst().map(part -> URL_SEPARATOR + part).orElse("");
     }
 
-    static HikariConfig config(String name, EngineSettings.Database database, EngineSettings.Connections connections,
-                               String reportId) {
+    static HikariConfig config(String name, EngineSettings.Database database, Duration connectionTimeout, String reportId) {
         HikariConfig config = new HikariConfig();
         config.setPoolName(name);
         config.setJdbcUrl(database.url());
         config.setReadOnly(true);
         config.setMaximumPoolSize(POOL_SIZE);
-        config.setConnectionTimeout(connections.timeout().toMillis());
+        config.setConnectionTimeout(connectionTimeout.toMillis());
         config.setInitializationFailTimeout(CONNECT_LATER);
         if (isSqlServer(database.url())) {
             // Shows the DBA which report a query belongs to.

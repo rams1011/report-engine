@@ -1,5 +1,6 @@
 package com.tx.report.definition;
 
+import com.tx.report.DatabaseSettings;
 import com.tx.report.parameter.ParameterSource;
 import com.tx.report.parameter.ParameterType;
 
@@ -15,12 +16,13 @@ import java.util.Set;
  * Everything the engine knows about a report, whatever store it came from.
  *
  * @param datasource logical name of the database, resolved by each server's settings
- * @param snapshot   whether all queries on one data source see the data of the same point in time
+ * @param database   how the report uses its databases: the environment's {@code report.database} settings, with
+ *                   those that the report's own {@code database:} block sets in their place
  * @param parameters in the order they are resolved
  * @param datasets   in the order they are run
  * @param destination where the file goes
  */
-public record ReportDefinition(String reportId, String owner, String datasource, int queryTimeoutSeconds, boolean snapshot,
+public record ReportDefinition(String reportId, String owner, String datasource, DatabaseSettings database,
                                List<Parameter> parameters, List<Dataset> datasets, Output output,
                                Destination destination) {
 

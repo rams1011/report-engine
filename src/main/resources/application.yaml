@@ -23,8 +23,13 @@ logging:
 
 # Defaults of the engine's own settings; an environment's application-<environment>.yaml can change them.
 report:
-  connections:
+  # How reports use their databases. A report's own database: block can change each of these for that report.
+  database:
     # The longest wait for a database connection; after that the run fails with exit code 1 (temporary).
-    timeout: 15s
+    connection-timeout: 15s
+    # The longest time one query may take; after that the run fails.
+    query-timeout: 300s
     # The longest wait for a database to answer --CHECK_CONFIG=true.
     check-timeout: 10s
+    # true: all queries on one database see the data as it was when the first one started.
+    snapshot: false

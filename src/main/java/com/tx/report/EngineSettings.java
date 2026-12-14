@@ -4,8 +4,8 @@ import com.tx.report.run.ReportException;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.nio.file.InvalidPathException;
-import java.time.Duration;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
@@ -20,28 +20,34 @@ import java.util.regex.Pattern;
  * @param datasources       real databases by the logical names that report definitions use
  * @param destinations      real folders by the logical names that report definitions use
  * @param parameters        values of {@code environment} parameters by name
- * @param connections       how long the engine waits for a database
+ * @param database          how every report uses its databases, unless its own {@code database:} block says otherwise
  */
 @ConfigurationProperties("report")
 public record EngineSettings(String env, Path definitionsFolder, Map<String, Database> datasources,
                              Map<String, Destination> destinations, Map<String, String> parameters,
-                             Connections connections) {
+                             DatabaseSettings database) {
 
+    private static final String DATABASE = "report.database.";
     private static final Pattern PASSWORD_IN_URL = Pattern.compile(".*;\\s*(password|pwd)\\s*=.*");
 
     public EngineSettings {
-        if (connections == null) {
-            throw new IllegalArgumentException("report.connections is not set");
+        if (database == null) {
+            throw new IllegalArgumentException("report.database is not set");
         }
-        connections.check();
+        List<String> tooShort = database.tooShort(DATABASE + "connection-timeout", DATABASE + "query-timeout",
+                DATABASE + "check-timeout");
+        if (!tooShort.isEmpty()) {
+            throw new IllegalArgumentException(String.join(", ", tooShort) + " must be set and at least "
+                    + DatabaseSettings.MIN_TIMEOUT.toSeconds() + "s");
+        }
         datasources = datasources == null ? Map.of() : Map.copyOf(datasources);
         destinations = destinations == null ? Map.of() : Map.copyOf(destinations);
         parameters = parameters == null ? Map.of() : Map.copyOf(parameters);
-        datasources.forEach((name, database) -> {
-            if (Text.isBlank(database.url())) {
+        datasources.forEach((name, source) -> {
+            if (Text.isBlank(source.url())) {
                 throw new IllegalArgumentException("report.datasources." + name + ".url is not set");
             }
-            if (PASSWORD_IN_URL.matcher(database.url().toLowerCase(Locale.ROOT)).matches()) {
+            if (PASSWORD_IN_URL.matcher(source.url().toLowerCase(Locale.ROOT)).matches()) {
                 throw new IllegalArgumentException("report.datasources." + name + ".url must not contain a password");
             }
         });
@@ -68,22 +74,6 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
             throw new IllegalArgumentException("report.definitions-folder is not set");
         }
         return definitionsFolder.toAbsolutePath().normalize();
-    }
-
-    /**
-     * @param timeout      the longest wait for a connection before a run fails as temporary, such as {@code 15s}
-     * @param checkTimeout the longest wait for a database to answer the configuration check, such as {@code 10s}
-     */
-    public record Connections(Duration timeout, Duration checkTimeout) {
-
-        private void check() {
-            if (timeout == null || timeout.isNegative() || timeout.isZero()) {
-                throw new IllegalArgumentException("report.connections.timeout must be set and more than 0");
-            }
-            if (checkTimeout == null || checkTimeout.isNegative() || checkTimeout.isZero()) {
-                throw new IllegalArgumentException("report.connections.check-timeout must be set and more than 0");
-            }
-        }
     }
 
     /** @param url JDBC address; for SQL Server with {@code integratedSecurity=true} */

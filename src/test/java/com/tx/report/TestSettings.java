@@ -9,21 +9,21 @@ public final class TestSettings {
 
     public static final String ENVIRONMENT = "test";
     /** Short, so that a test of an unreachable database does not wait. */
-    public static final EngineSettings.Connections CONNECTIONS =
-            new EngineSettings.Connections(Duration.ofSeconds(5), Duration.ofSeconds(5));
+    public static final DatabaseSettings DATABASE =
+            new DatabaseSettings(Duration.ofSeconds(5), Duration.ofSeconds(60), Duration.ofSeconds(5), false);
 
     private TestSettings() {
     }
 
     public static EngineSettings settings(Path definitionsFolder) {
-        return new EngineSettings(ENVIRONMENT, definitionsFolder, Map.of(), Map.of(), Map.of(), CONNECTIONS);
+        return new EngineSettings(ENVIRONMENT, definitionsFolder, Map.of(), Map.of(), Map.of(), DATABASE);
     }
 
     public static EngineSettings withParameters(Map<String, String> parameters) {
-        return new EngineSettings(ENVIRONMENT, null, Map.of(), Map.of(), parameters, CONNECTIONS);
+        return new EngineSettings(ENVIRONMENT, null, Map.of(), Map.of(), parameters, DATABASE);
     }
 
     public static EngineSettings withDestinations(String environment, Map<String, EngineSettings.Destination> destinations) {
-        return new EngineSettings(environment, null, Map.of(), destinations, Map.of(), CONNECTIONS);
+        return new EngineSettings(environment, null, Map.of(), destinations, Map.of(), DATABASE);
     }
 }
