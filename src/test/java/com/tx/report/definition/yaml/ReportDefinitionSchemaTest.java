@@ -59,15 +59,15 @@ class ReportDefinitionSchemaTest {
               - { name: PERIL,  type: Integer,    source: fixed, value: 13, overridable: true }
               - { name: CODE,   type: String,     source: fixed, value: 007 }
               - { name: RATE,   type: BigDecimal, source: environment }
-              - { name: CLOSED, type: LocalDate,  source: lookup, query: sql/closed.sql, datasource: OTHER_DB }
+              - { name: CLOSED, type: LocalDate,  source: lookup, query: ../sql/closed.sql, datasource: OTHER_DB }
               - { name: UNTIL,  type: LocalDate,  source: derived, expression: "yearEnd(YEAR)" }
               - { name: RUN_TIMESTAMP, type: LocalDateTime, source: system }
             datasets:
-              totals: { query: sql/totals.sql, shape: row }
-              sales:  { query: sql/sales.sql, datasource: OTHER_DB, shape: rows }
+              totals: { query: ../sql/totals.sql, shape: row }
+              sales:  { query: ../sql/sales.sql, datasource: OTHER_DB, shape: rows }
             output:
               type: TEMPLATE
-              template: templates/sales.xlsx
+              template: ../templates/sales.xlsx
               fileName: "sales_{YEAR}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx"
               maxRows: 5000
               whenEmpty: SKIP
@@ -116,18 +116,18 @@ class ReportDefinitionSchemaTest {
             "source: environment               | 'source: environment, value: 1'",
             "source: environment               | 'source: environment, overridable: true'",
             "source: environment               | 'source: environment, expression: yearEnd(YEAR)'",
-            "source: environment               | 'source: environment, query: sql/a.sql'",
+            "source: environment               | 'source: environment, query: ../sql/a.sql'",
             "source: environment               | 'source: environment, datasource: OTHER_DB'",
             "source: environment               | source: fixed",
             "source: environment               | source: lookup",
             "source: environment               | source: derived",
             "source: environment               | source: system",
             "'default: \"MA,NH\", multiple'    | multiple",
-            "'query: sql/closed.sql,'          | 'query: sql/closed.sql, multiple: true,'",
+            "'query: ../sql/closed.sql,'          | 'query: ../sql/closed.sql, multiple: true,'",
             "sensitive: true                   | 'sensitive: true, min: 1'",
             "'min: 2000'                       | 'min: 2000, pattern: \"[0-9]+\"'",
             "shape: rows                       | shape: list",
-            "'query: sql/totals.sql, '         | ''",
+            "'query: ../sql/totals.sql, '         | ''",
             "type: TEMPLATE                    | type: CSV",
             "yyyyMMddHHmmss}.xlsx              | yyyyMMddHHmmss}.xls",
             "fileName: \"sales                 | fileName: \"a/sales",

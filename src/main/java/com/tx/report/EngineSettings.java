@@ -12,7 +12,7 @@ import java.util.Map;
  * {@code config\application-<environment>.yaml}.
  *
  * @param env               the environment, such as {@code uat}; from {@code REPORT_ENV}
- * @param definitionsFolder holds {@code reports}, {@code sql} and {@code templates}, when these are files
+ * @param definitionsFolder holds the report files, their SQL and templates, in folders of any depth, when these are files
  * @param datasources       real databases by the logical names that report definitions use
  * @param destinations      real folders by the logical names that report definitions use
  * @param parameters        values of {@code environment} parameters by name

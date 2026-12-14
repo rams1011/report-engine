@@ -30,12 +30,12 @@ public class DatasetsTest extends EngineFixture {
             owner: finance
             datasource: SALES_DB
             datasets:
-              totals: { query: sql/totals.sql, shape: row }
-              sales:  { query: sql/sales.sql }
-              fees:   { query: sql/fees.sql, datasource: FEES_DB }
+              totals: { query: ../sql/totals.sql, shape: row }
+              sales:  { query: ../sql/sales.sql }
+              fees:   { query: ../sql/fees.sql, datasource: FEES_DB }
             output:
               type: TEMPLATE
-              template: templates/sales.xlsx
+              template: ../templates/sales.xlsx
               fileName: many.xlsx
             destination: { target: SALES_REPORTS }
             """;
@@ -136,9 +136,9 @@ public class DatasetsTest extends EngineFixture {
         write("definitions/reports/MANY.yaml", REPORT.replace("datasets:", """
                 snapshot: %s
                 parameters:
-                  - { name: FIRST, type: Integer, source: lookup, query: sql/first.sql }
+                  - { name: FIRST, type: Integer, source: lookup, query: ../sql/first.sql }
                 datasets:
-                  change: { query: sql/sell.sql, shape: row }""".formatted(snapshot)));
+                  change: { query: ../sql/sell.sql, shape: row }""".formatted(snapshot)));
         write("definitions/sql/first.sql", "SELECT COUNT(*) FROM sale");
         template(new String[][] {{"{{FIRST}} then {{totals.N}}"}});
 

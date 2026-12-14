@@ -27,14 +27,14 @@ class ParametersAndStoresTest extends EngineFixture {
             parameters:
               - { name: ITEMS,        type: String,    source: input, required: true, multiple: true }
               - { name: REGION,       type: String,    source: environment }
-              - { name: PERIOD_START, type: LocalDate, source: lookup, query: sql/open-period.sql }
+              - { name: PERIOD_START, type: LocalDate, source: lookup, query: ../sql/open-period.sql }
               - { name: PERIOD_END,   type: LocalDate, source: derived, expression: "quarterEnd(2025, 4)" }
               - { name: ITEM_TEXT,    type: String,    source: derived, expression: "join(ITEMS, '-')" }
             datasets:
-              sales: { query: sql/items.sql }
+              sales: { query: ../sql/items.sql }
             output:
               type: TEMPLATE
-              template: templates/sales.xlsx
+              template: ../templates/sales.xlsx
               fileName: "{ITEM_TEXT}.xlsx"
             destination: { target: SALES_REPORTS }
             """;
@@ -94,8 +94,8 @@ class ParametersAndStoresTest extends EngineFixture {
     void oneQueryFillsSeveralParametersAndRunsOnce(CapturedOutput console) throws Exception {
         write("definitions/reports/SALES_OPEN.yaml", REPORT.replace(
                 "  - { name: PERIOD_END,   type: LocalDate, source: derived, expression: \"quarterEnd(2025, 4)\" }",
-                "  - { name: PERIOD_END,   type: LocalDate, source: lookup, query: sql/open-period.sql }\n"
-                        + "  - { name: SECRET,       type: String,    source: lookup, query: sql/open-period.sql, sensitive: true }"));
+                "  - { name: PERIOD_END,   type: LocalDate, source: lookup, query: ../sql/open-period.sql }\n"
+                        + "  - { name: SECRET,       type: String,    source: lookup, query: ../sql/open-period.sql, sensitive: true }"));
         write("definitions/sql/open-period.sql", """
                 SELECT starts_on AS period_start, DATEADD(DAY, 91, starts_on) AS PERIOD_END, CONCAT(region, 'x9') AS Secret, region
                 FROM   period WHERE region = :REGION""");

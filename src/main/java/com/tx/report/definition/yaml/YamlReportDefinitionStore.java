@@ -17,8 +17,12 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -28,13 +32,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
-import java.util.stream.Stream;
 
 /**
- * Reads {@code reports/<REPORT_ID>.yaml} from the definitions folder, or from the folder of a vertical below it:
- * {@code finance/reports/<REPORT_ID>.yaml}. Both can be used together. A vertical's report names its SQL and template
- * relative to the vertical's folder ({@code sql/sales.sql} means {@code finance/sql/sales.sql}) and can't use another's.
- * A report ID must be unique across all of them, because Control-M passes only the ID.
+ * Reads {@code <REPORT_ID>.yaml} from any folder below the definitions folder, at any depth; hidden folders are skipped.
+ * A report names its SQL and template relative to its own file: {@code all7-dwp.sql} is next to it and
+ * {@code ../sql/all7-dwp.sql} is in a folder beside its own.
+ * <p>
+ * The folder directly below the definitions folder that holds a report is its vertical, such as {@code finance} for
+ * {@code finance/quicksolver/QSALL7.yaml}, and the report's files must stay inside it. A report directly in the
+ * definitions folder, or below {@code reports}, {@code sql} or {@code templates} there, is shared and can use any file
+ * of the definitions folder. A report ID must be unique across all of them, because Control-M passes only the ID.
  * <p>
  * This is the only class that knows YAML: it turns the file into a {@link ReportDefinition} and leaves checking its
  * meaning to the engine.
@@ -52,9 +59,8 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .build();
 
-    private static final String REPORTS = "reports";
     /** Folders of the shared layout, which are never a vertical. */
-    private static final Set<String> NOT_VERTICALS = Set.of(REPORTS, "sql", "templates");
+    private static final Set<String> NOT_VERTICALS = Set.of("reports", "sql", "templates");
 
     private final Path folder;
 
@@ -62,7 +68,7 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
         this.folder = settings.requiredDefinitionsFolder();
     }
 
-    /** @param vertical {@code ""} for the shared {@code reports} folder, else the vertical's folder name */
+    /** @param vertical {@code ""} for a shared report, else the vertical's folder name */
     private record Found(Path file, String vertical) {
     }
 
@@ -70,8 +76,8 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
     public ReportDefinition load(String reportId) {
         List<Found> found = find().getOrDefault(reportId, List.of());
         if (found.isEmpty()) {
-            throw ReportException.invalid("There is no report " + reportId + ": " + reportId + EXTENSION
-                    + " is neither in " + folder.resolve(REPORTS) + " nor in the reports folder of a vertical below " + folder);
+            throw ReportException.invalid("There is no report " + reportId + ": there is no " + reportId + EXTENSION
+                    + " in " + folder + " or in any folder below it");
         }
         if (found.size() > 1) {
             throw ReportException.invalid("The report ID " + reportId + " is used more than once: "
@@ -91,7 +97,7 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
             String line = unreadable.getLocation() == null ? "" : ", line " + unreadable.getLocation().getLineNr();
             throw ReportException.invalid(file + line + ": " + unreadable.getOriginalMessage());
         }
-        return toDefinition(report, file, found.get(0).vertical());
+        return new Reader(file, found.get(0).vertical()).toDefinition(report);
     }
 
     @Override
@@ -99,103 +105,134 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
         return List.copyOf(find().keySet());
     }
 
-    /** Every report file by ID, in the shared folder and in each vertical's. */
+    /** Every report file by ID, at any depth below the definitions folder. */
     private Map<String, List<Found>> find() {
         if (!Files.isDirectory(folder)) {
             throw ReportException.invalid("The definitions folder " + folder + " does not exist");
         }
         Map<String, List<Found>> found = new TreeMap<>();
-        collect(folder.resolve(REPORTS), "", found);
-        try (Stream<Path> folders = Files.list(folder)) {
-            for (Path vertical : folders.filter(Files::isDirectory).sorted().toList()) {
-                String name = vertical.getFileName().toString();
-                if (!NOT_VERTICALS.contains(name.toLowerCase(Locale.ROOT)) && !name.startsWith(".")) {
-                    collect(vertical.resolve(REPORTS), name, found);
+        try {
+            Files.walkFileTree(folder, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attributes) {
+                    return !dir.equals(folder) && hidden(dir) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
                 }
-            }
+
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                    String name = file.getFileName().toString();
+                    if (attributes.isRegularFile() && name.endsWith(EXTENSION) && !hidden(file)) {
+                        found.computeIfAbsent(name.substring(0, name.length() - EXTENSION.length()), id -> new ArrayList<>())
+                                .add(new Found(file, vertical(file)));
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+            });
         } catch (IOException unreadable) {
             throw ReportException.invalid("Cannot read the folder " + folder + ": " + unreadable);
         }
         return found;
     }
 
-    private static void collect(Path reports, String vertical, Map<String, List<Found>> found) {
-        if (!Files.isDirectory(reports)) {
-            return;
-        }
-        try (Stream<Path> files = Files.list(reports)) {
-            files.filter(file -> file.getFileName().toString().endsWith(EXTENSION) && Files.isRegularFile(file))
-                    .forEach(file -> {
-                        String name = file.getFileName().toString();
-                        found.computeIfAbsent(name.substring(0, name.length() - EXTENSION.length()), id -> new ArrayList<>())
-                                .add(new Found(file, vertical));
-                    });
-        } catch (IOException unreadable) {
-            throw ReportException.invalid("Cannot read the folder " + reports + ": " + unreadable);
-        }
+    private static boolean hidden(Path path) {
+        return path.getFileName().toString().startsWith(".");
     }
 
-    /**
-     * A file of the report, relative to the definitions folder: in a vertical's report, below the vertical's folder.
-     * Elsewhere, the resource store keeps it inside the definitions folder.
-     */
-    private static String resource(String vertical, String name, String what, List<String> problems) {
-        if (vertical.isEmpty() || name == null) {
-            return name;
+    /** The folder directly below the definitions folder, unless the report is shared. */
+    private String vertical(Path file) {
+        Path relative = folder.relativize(file);
+        if (relative.getNameCount() == 1) {
+            return "";
         }
-        String unified = name.replace('\\', '/');
-        if (unified.startsWith("/") || unified.contains(":") || Arrays.asList(unified.split("/")).contains("..")) {
-            problems.add(what + " '" + name + "' must be a file in the folder of " + vertical + ", such as sql/sales.sql");
-            return name;
-        }
-        return vertical + "/" + unified;
+        String top = relative.getName(0).toString();
+        return NOT_VERTICALS.contains(top.toLowerCase(Locale.ROOT)) ? "" : top;
     }
 
-    private static ReportDefinition toDefinition(Report report, Path file, String vertical) {
-        List<String> problems = new ArrayList<>();
-        List<ReportDefinition.Parameter> parameters = new ArrayList<>();
-        if (report.parameters != null) {
-            for (Parameter p : report.parameters) {
-                if (p == null) {
-                    problems.add("a parameter is empty");
-                    continue;
+    /** Turns one report file into a definition. */
+    private final class Reader {
+
+        private final Path file;
+        private final String vertical;
+        private final List<String> problems = new ArrayList<>();
+
+        Reader(Path file, String vertical) {
+            this.file = file;
+            this.vertical = vertical;
+        }
+
+        /**
+         * A file of the report, written relative to the report's file, as a name relative to the definitions folder,
+         * which the resource store reads. It must stay in the vertical's folder, or for a shared report in the
+         * definitions folder.
+         */
+        private String resource(String name, String what) {
+            if (name == null) {
+                return null;
+            }
+            String unified = name.replace('\\', '/');
+            Path boundary = vertical.isEmpty() ? folder : folder.resolve(vertical);
+            Path resolved = null;
+            if (!unified.startsWith("/") && !unified.contains(":")) {
+                try {
+                    resolved = file.getParent().resolve(unified).normalize();
+                } catch (InvalidPathException invalid) {
+                    resolved = null;
                 }
-                parameters.add(new ReportDefinition.Parameter(p.name,
-                        choose(ParameterType.values(), ParameterType::label, p.type, p.name + ": type", problems),
-                        choose(ParameterSource.values(), ParameterSource::label, p.source, p.name + ": source", problems),
-                        Boolean.TRUE.equals(p.multiple), Boolean.TRUE.equals(p.sensitive), p.min, p.max,
-                        p.allowed == null ? List.of() : p.allowed, p.pattern,
-                        Boolean.TRUE.equals(p.required), p.defaultValue, p.value, Boolean.TRUE.equals(p.overridable),
-                        p.expression, resource(vertical, p.query, p.name + ": query", problems), p.datasource));
             }
-        }
-        List<ReportDefinition.Dataset> datasets = new ArrayList<>();
-        if (report.datasets != null) {
-            for (Map.Entry<String, Dataset> entry : report.datasets.entrySet()) {
-                Dataset d = entry.getValue() == null ? new Dataset(null, null, null) : entry.getValue();
-                datasets.add(new ReportDefinition.Dataset(entry.getKey(),
-                        resource(vertical, d.query, "dataset " + entry.getKey() + ": query", problems), d.datasource,
-                        d.shape == null ? ReportDefinition.Shape.ROWS : choose(ReportDefinition.Shape.values(),
-                                ReportDefinition.Shape::label, d.shape, "dataset " + entry.getKey() + ": shape", problems)));
+            if (resolved == null || !resolved.startsWith(boundary) || resolved.equals(boundary)) {
+                problems.add(what + " '" + name + "' must be a file in " + (vertical.isEmpty() ? "the definitions folder"
+                        : "the folder of " + vertical) + ", written relative to " + file.getFileName()
+                        + ", such as all7-dwp.sql or ../sql/all7-dwp.sql");
+                return name;
             }
+            return folder.relativize(resolved).toString().replace('\\', '/');
         }
-        ReportDefinition.Output output = report.output == null ? null : new ReportDefinition.Output(
-                report.output.type == null ? ReportDefinition.OutputType.TEMPLATE
-                        : choose(ReportDefinition.OutputType.values(), Enum::name, report.output.type, "output.type", problems),
-                resource(vertical, report.output.template, "output.template", problems), report.output.fileName,
-                report.output.maxRows == null ? ReportDefinition.Output.DEFAULT_MAX_ROWS : report.output.maxRows,
-                report.output.whenEmpty == null ? ReportDefinition.WhenEmpty.PRODUCE : choose(ReportDefinition.WhenEmpty.values(),
-                        Enum::name, report.output.whenEmpty, "output.whenEmpty", problems),
-                textFormats(report.output.textFormats));
-        if (!problems.isEmpty()) {
-            throw ReportException.invalid(file + " has problems", problems);
+
+        ReportDefinition toDefinition(Report report) {
+            List<ReportDefinition.Parameter> parameters = new ArrayList<>();
+            if (report.parameters != null) {
+                for (Parameter p : report.parameters) {
+                    if (p == null) {
+                        problems.add("a parameter is empty");
+                        continue;
+                    }
+                    parameters.add(new ReportDefinition.Parameter(p.name,
+                            choose(ParameterType.values(), ParameterType::label, p.type, p.name + ": type", problems),
+                            choose(ParameterSource.values(), ParameterSource::label, p.source, p.name + ": source", problems),
+                            Boolean.TRUE.equals(p.multiple), Boolean.TRUE.equals(p.sensitive), p.min, p.max,
+                            p.allowed == null ? List.of() : p.allowed, p.pattern,
+                            Boolean.TRUE.equals(p.required), p.defaultValue, p.value, Boolean.TRUE.equals(p.overridable),
+                            p.expression, resource(p.query, p.name + ": query"), p.datasource));
+                }
+            }
+            List<ReportDefinition.Dataset> datasets = new ArrayList<>();
+            if (report.datasets != null) {
+                for (Map.Entry<String, Dataset> entry : report.datasets.entrySet()) {
+                    Dataset d = entry.getValue() == null ? new Dataset(null, null, null) : entry.getValue();
+                    datasets.add(new ReportDefinition.Dataset(entry.getKey(),
+                            resource(d.query, "dataset " + entry.getKey() + ": query"), d.datasource,
+                            d.shape == null ? ReportDefinition.Shape.ROWS : choose(ReportDefinition.Shape.values(),
+                                    ReportDefinition.Shape::label, d.shape, "dataset " + entry.getKey() + ": shape", problems)));
+                }
+            }
+            ReportDefinition.Output output = report.output == null ? null : new ReportDefinition.Output(
+                    report.output.type == null ? ReportDefinition.OutputType.TEMPLATE
+                            : choose(ReportDefinition.OutputType.values(), Enum::name, report.output.type, "output.type", problems),
+                    resource(report.output.template, "output.template"), report.output.fileName,
+                    report.output.maxRows == null ? ReportDefinition.Output.DEFAULT_MAX_ROWS : report.output.maxRows,
+                    report.output.whenEmpty == null ? ReportDefinition.WhenEmpty.PRODUCE : choose(ReportDefinition.WhenEmpty.values(),
+                            Enum::name, report.output.whenEmpty, "output.whenEmpty", problems),
+                    textFormats(report.output.textFormats));
+            if (!problems.isEmpty()) {
+                throw ReportException.invalid(file + " has problems", problems);
+            }
+            return new ReportDefinition(report.reportId, report.owner, report.datasource,
+                    report.queryTimeoutSeconds == null ? DEFAULT_TIMEOUT_SECONDS : report.queryTimeoutSeconds,
+                    Boolean.TRUE.equals(report.snapshot),
+                    List.copyOf(parameters), List.copyOf(datasets), output,
+                    report.destination == null ? null
+                            : new ReportDefinition.Destination(report.destination.target, report.destination.path));
         }
-        return new ReportDefinition(report.reportId, report.owner, report.datasource,
-                report.queryTimeoutSeconds == null ? DEFAULT_TIMEOUT_SECONDS : report.queryTimeoutSeconds,
-                Boolean.TRUE.equals(report.snapshot),
-                List.copyOf(parameters), List.copyOf(datasets), output,
-                report.destination == null ? null
-                        : new ReportDefinition.Destination(report.destination.target, report.destination.path));
     }
 
     private static ReportDefinition.TextFormats textFormats(TextFormats formats) {

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Report definition",
   "$comment": "Checked against the engine by ReportDefinitionSchemaTest. In patterns, write a backslash as x5C: IntelliJ misreads an escaped one.",
-  "description": "One report of the report engine: definitions/reports/<REPORT_ID>.yaml, or definitions/<vertical>/reports/<REPORT_ID>.yaml",
+  "description": "One report of the report engine: <REPORT_ID>.yaml in any folder below definitions, such as definitions/reports, definitions/<vertical>/reports or definitions/<vertical>/<REPORT_ID>",
   "type": "object",
   "additionalProperties": false,
   "required": ["formatVersion", "reportId", "owner", "datasource", "datasets", "output", "destination"],
@@ -67,7 +67,7 @@
     },
 
     "sqlFile": {
-      "description": "SQL file, such as sql/sales.sql: in the definitions folder, or in a vertical's report in the vertical's folder. It must contain one SELECT query.",
+      "description": "SQL file, relative to this YAML file: sales.sql next to it, or ../sql/sales.sql in a folder beside it. It must stay in the vertical's folder, or for a shared report in the definitions folder. It must contain one SELECT query.",
       "type": "string",
       "pattern": "\\S"
     },
@@ -126,7 +126,7 @@
           "examples": ["quarterStart(REPORT_YEAR, REPORT_QUARTER)", "monthEnd(REPORT_YEAR, REPORT_MONTH)", "format(PERIOD_END, 'MM/yyyy')"]
         },
         "query": {
-          "description": "Only for source lookup: SQL file, such as sql/closed.sql, in the definitions folder or the vertical's folder. The query must give one row. With several columns, each lookup with the same query takes the column named like itself, and the query runs once. It may use parameters above this one.",
+          "description": "Only for source lookup: SQL file relative to this YAML file, such as closed.sql or ../sql/closed.sql, inside the vertical's folder or for a shared report the definitions folder. The query must give one row. With several columns, each lookup with the same query takes the column named like itself, and the query runs once. It may use parameters above this one.",
           "allOf": [{ "$ref": "#/definitions/sqlFile" }]
         },
         "datasource": {
@@ -243,7 +243,7 @@
           "default": "TEMPLATE"
         },
         "template": {
-          "description": "Excel template, such as templates/sales.xlsx: in the definitions folder, or in a vertical's report in the vertical's folder.",
+          "description": "Excel template, relative to this YAML file: sales.xlsx next to it, or ../templates/sales.xlsx in a folder beside it. It must stay in the vertical's folder, or for a shared report in the definitions folder.",
           "type": "string",
           "pattern": "\\S"
         },

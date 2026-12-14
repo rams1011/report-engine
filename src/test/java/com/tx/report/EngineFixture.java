@@ -47,10 +47,10 @@ abstract class EngineFixture {
               - { name: PERIOD_START,   type: LocalDate,     source: derived, expression: "quarterStart(REPORT_YEAR, REPORT_QUARTER)" }
               - { name: PERIOD_END,     type: LocalDate,     source: derived, expression: "quarterEnd(REPORT_YEAR, REPORT_QUARTER)" }
             datasets:
-              sales: { query: sql/sales.sql }
+              sales: { query: ../sql/sales.sql }
             output:
               type: TEMPLATE
-              template: templates/sales.xlsx
+              template: ../templates/sales.xlsx
               fileName: "sales_{REPORT_YEAR}Q{REPORT_QUARTER}.xlsx"
               textFormats: { date: MM/dd/yyyy }
             destination: { target: SALES_REPORTS }

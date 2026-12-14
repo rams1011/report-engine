@@ -1,12 +1,14 @@
 # Report Engine: developer handbook
 
-One command-line application produces every report. A report needs no Java code, just three files:
+One command-line application produces every report. A report needs no Java code, just three kinds of file:
 
 | File | Holds |
 |---|---|
 | `reports\QSALL7.yaml` | the **definition**: parameters, queries, output and destination |
 | `sql\all7-dwp.sql`, `sql\all7-surcharge.sql` | the **queries**: one SQL `SELECT` each |
 | `templates\quicksolver-all7-ytd.xlsx` | the **Excel template**: your layout, with `{{placeholders}}` where the data goes |
+
+These folders are the usual layout, not a rule: the files can be in any folders, and the definition names its SQL and template relative to itself ([Section 10](#10-folders-and-verticals)).
 
 The examples in this handbook use one report throughout: **QSALL7**, the QuickSolver-All7 premium and surcharge year-to-date report of the `FinanceReports` vertical. Its premiums come from `POLICY_DB` and its surcharges from their own database, `SURCHARGE_DB`.
 
@@ -106,6 +108,8 @@ IntelliJ then **suggests** keys and values (Ctrl+Space), **explains** a key (Ctr
 | `definitions\reports` | `../../schema/...` |
 | `definitions\FinanceReports\reports` (a vertical), `demo\definitions\reports` | `../../../schema/...` |
 
+Each further folder level adds one `../`.
+
 ---
 
 ## 3. Onboard a report, step by step
@@ -115,9 +119,9 @@ IntelliJ then **suggests** keys and values (Ctrl+Space), **explains** a key (Ctr
 | 1 | **Agree the report** with its owner: the layout, the parameters Control-M passes, the databases, and where the file goes | |
 | 2 | **Choose a report ID**, such as `QSALL7`: letters, digits, `_` and `-`. It must be unique across all folders | [Section 10](#10-folders-and-verticals) |
 | 3 | **Choose the folder**: the shared `definitions` folder or your vertical's, such as `definitions\FinanceReports` | [Section 10](#10-folders-and-verticals) |
-| 4 | **Write the SQL** in `sql\`, and try it on the database with sample values. Give every column a name with `AS` | [Section 7](#7-queries) |
-| 5 | **Design the template** in Excel, in `templates\` | [Section 8](#8-the-excel-template) |
-| 6 | **Write the definition** in `reports\<REPORT_ID>.yaml`, with the schema line first | [Section 5](#5-the-report-definition) |
+| 4 | **Write the SQL**, usually in `sql\`, and try it on the database with sample values. Give every column a name with `AS` | [Section 7](#7-queries) |
+| 5 | **Design the template** in Excel, usually in `templates\` | [Section 8](#8-the-excel-template) |
+| 6 | **Write the definition** in `<REPORT_ID>.yaml`, usually in `reports\`, with the schema line first | [Section 5](#5-the-report-definition) |
 | 7 | **Add names to the environments**: databases, destination folders and `environment` values, in each `config\application-<env>.yaml` | [Section 11](#11-environments) |
 | 8 | **Check:** no marks in IntelliJ, then `--CHECK_CONFIG=true --REPORT_ID=<REPORT_ID>` | [Section 12](#12-check-your-work) |
 | 9 | **Run it** on your PC or in dev, with typical values and with values that give no data, and compare the file with the agreed layout | [Section 13](#13-run-a-report) |
@@ -158,11 +162,11 @@ parameters:
   - { name: YTD_THROUGH,   type: String,        source: derived, expression: "format(YTD_END, 'MM/yyyy')" }
 
 datasets:
-  dwp:       { query: sql/all7-dwp.sql }                                  # premiums, from POLICY_DB
-  surcharge: { query: sql/all7-surcharge.sql, datasource: SURCHARGE_DB }  # surcharges, from their own database
+  dwp:       { query: ../sql/all7-dwp.sql }                                  # premiums, from POLICY_DB
+  surcharge: { query: ../sql/all7-surcharge.sql, datasource: SURCHARGE_DB }  # surcharges, from their own database
 
 output:
-  template: templates/quicksolver-all7-ytd.xlsx
+  template: ../templates/quicksolver-all7-ytd.xlsx
   fileName: "quicksolver_all7_ytd_{REPORT_YEAR}{REPORT_MONTH:00}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx"
   whenEmpty: FAIL
   textFormats: { date: MM/dd/yyyy, dateTime: "MM/dd/yyyy hh:mm:ss a" }
@@ -270,7 +274,7 @@ For a month without surcharges, row 14's message is shown instead of the surchar
 
 | Key | Required | Default | Meaning |
 |---|---|---|---|
-| `template` | yes | | Excel template, such as `templates/quicksolver-all7-ytd.xlsx` |
+| `template` | yes | | Excel template, relative to the definition, such as `../templates/quicksolver-all7-ytd.xlsx` |
 | `fileName` | yes | | the file's name, ending with `.xlsx`, with parameters such as `{REPORT_YEAR}` |
 | `type` | | `TEMPLATE` | the kind of file; `TEMPLATE` is the only one so far |
 | `maxRows` | | `20000` | the most rows all datasets may have together, at most 1,048,576 |
@@ -322,7 +326,7 @@ parameters:
   - { name: PERIL,         type: Integer,       source: fixed, value: 13 }
   - { name: THRESHOLD,     type: BigDecimal,    source: fixed, value: 1000, overridable: true }
   - { name: REGION_CODE,   type: String,        source: environment }
-  - { name: LAST_POSTED,   type: LocalDate,     source: lookup, query: sql/last-posted.sql, datasource: SURCHARGE_DB }
+  - { name: LAST_POSTED,   type: LocalDate,     source: lookup, query: ../sql/last-posted.sql, datasource: SURCHARGE_DB }
   - { name: YEAR_START,    type: LocalDate,     source: derived, expression: "yearStart(REPORT_YEAR)" }
   - { name: RUN_TIMESTAMP, type: LocalDateTime, source: system }
 ```
@@ -409,7 +413,7 @@ Functions can be nested: `format(quarterEnd(REPORT_YEAR, REPORT_QUARTER), 'MMMM 
 A lookup runs a query and uses its one row. It runs only after all inputs are correct, and it may use the parameters above it.
 
 ```yaml
-  - { name: LAST_POSTED, type: LocalDate, source: lookup, query: sql/last-posted.sql, datasource: SURCHARGE_DB }
+  - { name: LAST_POSTED, type: LocalDate, source: lookup, query: ../sql/last-posted.sql, datasource: SURCHARGE_DB }
 ```
 
 ```sql
@@ -424,8 +428,8 @@ SELECT MAX(surcharge_month) FROM surcharge WHERE YEAR(surcharge_month) = :REPORT
 **One query for several parameters:** give each parameter the same `query`, and name each column like its parameter. The query runs once, and each parameter takes its own column, with its own type and rules:
 
 ```yaml
-  - { name: FIRST_SURCHARGE, type: LocalDate, source: lookup, query: sql/surcharge-months.sql, datasource: SURCHARGE_DB }
-  - { name: LAST_SURCHARGE,  type: LocalDate, source: lookup, query: sql/surcharge-months.sql, datasource: SURCHARGE_DB }
+  - { name: FIRST_SURCHARGE, type: LocalDate, source: lookup, query: ../sql/surcharge-months.sql, datasource: SURCHARGE_DB }
+  - { name: LAST_SURCHARGE,  type: LocalDate, source: lookup, query: ../sql/surcharge-months.sql, datasource: SURCHARGE_DB }
 ```
 
 ```sql
@@ -448,14 +452,14 @@ datasource: POLICY_DB
 snapshot: true
 
 datasets:
-  totals:    { query: sql/all7-totals.sql, shape: row }                   # one row: {{totals.WRITTEN_PREMIUM}}
-  dwp:       { query: sql/all7-dwp.sql }                                  # many rows: {{dwp.COMPANY_CD}}
-  surcharge: { query: sql/all7-surcharge.sql, datasource: SURCHARGE_DB }  # from another database
+  totals:    { query: ../sql/all7-totals.sql, shape: row }                   # one row: {{totals.WRITTEN_PREMIUM}}
+  dwp:       { query: ../sql/all7-dwp.sql }                                  # many rows: {{dwp.COMPANY_CD}}
+  surcharge: { query: ../sql/all7-surcharge.sql, datasource: SURCHARGE_DB }  # from another database
 ```
 
 | Key | Default | Meaning |
 |---|---|---|
-| `query` | | the SQL file |
+| `query` | | the SQL file, relative to the definition, such as `../sql/all7-dwp.sql` |
 | `datasource` | the report's | the database |
 | `shape` | `rows` | `rows`: any number of rows. `row`: exactly one row, for single values such as a total; otherwise the run fails |
 
@@ -589,23 +593,40 @@ destination: { target: FINANCE_REPORTS, path: "all7/{REPORT_YEAR}" }
 
 ## 10. Folders and verticals
 
-Reports can be in the shared folders, or in a folder per vertical, or both:
+The engine finds every `<REPORT_ID>.yaml` below the `definitions` folder, **at any depth**. All of these layouts work, side by side:
 
 ```
 definitions\
-|-- reports\  sql\  templates\         shared
-|-- FinanceReports\
+|-- reports\  sql\  templates\           shared, folder per kind of file
+|-- FinanceReports\                     a vertical
 |   |-- reports\QSALL7.yaml
 |   |-- sql\all7-dwp.sql
 |   |-- sql\all7-surcharge.sql
-|   `-- templates\quicksolver-all7-ytd.xlsx
+|   |-- templates\quicksolver-all7-ytd.xlsx
+|   |-- QSPERIL13\                      a folder per report
+|   |   |-- QSPERIL13.yaml
+|   |   |-- peril13.sql
+|   |   `-- peril13.xlsx
+|   `-- quicksolver\reports\QSALL8.yaml  nested folders
 `-- claims\
     `-- reports\  sql\  templates\
 ```
 
-- A **vertical** is any folder below `definitions` that has a `reports` folder, one level deep. Nothing needs to be configured.
-- In a vertical's report, `sql/all7-dwp.sql` means the vertical's own `FinanceReports\sql\all7-dwp.sql`. It can't use another vertical's files or the shared ones, so one team can't break another team's report.
+**Paths are relative to the definition's own file**, like links in a web page:
+
+| Definition | Writes | Means |
+|---|---|---|
+| `FinanceReports\reports\QSALL7.yaml` | `../sql/all7-dwp.sql` | `FinanceReports\sql\all7-dwp.sql` |
+| `FinanceReports\QSPERIL13\QSPERIL13.yaml` | `peril13.sql` | `FinanceReports\QSPERIL13\peril13.sql`, next to it |
+| `FinanceReports\quicksolver\reports\QSALL8.yaml` | `../../sql/all7-dwp.sql` | `FinanceReports\sql\all7-dwp.sql` |
+| `reports\SHARED.yaml` | `../templates/shared.xlsx` | `templates\shared.xlsx` |
+
+- A **vertical** is the folder directly below `definitions` that holds the report, such as `FinanceReports` for every report above in it, however deep. Nothing needs to be configured.
+- A vertical's report can only use files inside its vertical's folder. A path that leaves it, such as `../../claims/sql/x.sql`, stops the run with exit code 3, so one team can't break another team's report.
+- A **shared** report is one directly in `definitions`, or below its `reports`, `sql` or `templates` folders. It can use any file in the `definitions` folder, but none outside it.
 - A **report ID is unique across all folders**, because Control-M passes only the ID. If two folders have the same ID, both reports stop with exit code 3, and the check lists it.
+- Only `.yaml` files are reports; `.yml` is ignored. Every `.yaml` below `definitions` is read as a report, so keep other YAML files out of it.
+- Folders whose name starts with `.`, such as `.git` or `.idea`, are skipped.
 - Each vertical's team can own its folder in Git, with `CODEOWNERS`: `/definitions/FinanceReports/ @finance-report-leads`.
 
 ---
@@ -787,8 +808,9 @@ Report data isn't logged, and `sensitive` values are hidden. Only the JSON file 
 
 | Message, or what you see | Cause and fix |
 |---|---|
-| `There is no report X` | No `reports\X.yaml` in the shared folder or a vertical's. Check the file name and folder |
+| `There is no report X` | No `X.yaml` anywhere below the definitions folder. Check the file name, and that no folder on the way starts with `.` |
 | `The report ID X is used more than once` | Two folders have `X.yaml`. Rename one |
+| `... must be a file in the folder of X` | The path leaves the vertical, or is written relative to the wrong folder. Paths start from the definition's own folder: from `reports\`, write `../sql/...` |
 | `X is not an input parameter of this report` | Control-M passes a name the definition doesn't have as `input`, or a `fixed` one without `overridable` |
 | `X: is required` | Control-M passed no value, or an empty one |
 | `'abc' is not a whole number`, `... is not a date` | The value doesn't fit the type ([Section 6.2](#62-types)) |

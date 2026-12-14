@@ -21,7 +21,7 @@ class RunDetailsLogTest extends EngineFixture {
             .replace("datasets:", String.join("\n",
                     "  - { name: ITEMS,     type: String,    source: input, required: true, multiple: true }",
                     "  - { name: TAX_ID,    type: String,    source: input, sensitive: true, pattern: \"[A-Z0-9]+\" }",
-                    "  - { name: LAST_SALE, type: LocalDate, source: lookup, query: sql/last.sql }",
+                    "  - { name: LAST_SALE, type: LocalDate, source: lookup, query: ../sql/last.sql }",
                     "datasets:"));
 
     private static final String[] RUN = {"--REPORT_ID=SALES_QTR", "--REPORT_YEAR=2025", "--REPORT_QUARTER=4",
