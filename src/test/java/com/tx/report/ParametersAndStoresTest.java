@@ -12,6 +12,9 @@ import java.nio.file.Path;
 import java.sql.PreparedStatement;
 import java.util.List;
 
+import static com.tx.report.run.ExitCode.SUCCESS;
+import static com.tx.report.run.ExitCode.REPORT_FAILURE;
+import static com.tx.report.run.ExitCode.INVALID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -43,33 +46,32 @@ class ParametersAndStoresTest extends EngineFixture {
 
     @BeforeEach
     void addReport() throws Exception {
-        write("definitions/reports/SALES_OPEN.yaml", REPORT);
-        write("definitions/sql/items.sql", QUERY.replace("WHERE ", "WHERE item IN (:ITEMS) AND"));
-        write("definitions/sql/open-period.sql", "SELECT starts_on FROM period WHERE region = :REGION");
-        write("config/application.yaml", Files.readString(home.resolve("config/application.yaml"))
-                + "  parameters:\n    REGION: \"007\"\n    OTHER_VALUE: \"1\"\n");
+        writeReport("SALES_OPEN", REPORT);
+        writeSql("items.sql", QUERY.replace("WHERE ", "WHERE item IN (:ITEMS) AND"));
+        writeSql("open-period.sql", "SELECT starts_on FROM period WHERE region = :REGION");
+        appendSettings("  parameters:\n    REGION: \"007\"\n    OTHER_VALUE: \"1\"\n");
         execute("CREATE TABLE period(region VARCHAR(3), starts_on DATE)");
         execute("INSERT INTO period VALUES ('007', '2025-10-01')");
     }
 
     @Test
     void bothStoresGiveTheSameReport() throws Exception {
-        assertEquals(0, run(RUN));
+        assertExit(SUCCESS, run(RUN));
         List<List<String>> fromYaml = rows("Laptop-Mouse-Too early.xlsx");
         assertEquals(List.of(List.of("Laptop", "700"), List.of("Mouse", "20.5")), fromYaml.subList(2, 4));
         assertEquals(4, fromYaml.size());
 
         moveToDatabase();
-        assertEquals(0, run(RUN));
+        assertExit(SUCCESS, run(RUN));
         assertEquals(fromYaml, rows("Laptop-Mouse-Too early.xlsx"));
-        assertEquals(0, run("--CHECK_CONFIG=true"));
+        assertExit(SUCCESS, checkConfig());
     }
 
     @Test
     void aSettingWithAnUnderscoreIsFound() throws Exception {
-        write("definitions/reports/SALES_OPEN.yaml", REPORT.replace("datasets:",
+        writeReport("SALES_OPEN", REPORT.replace("datasets:",
                 "  - { name: OTHER_VALUE, type: Integer, source: environment }\ndatasets:"));
-        assertEquals(0, run(RUN));
+        assertExit(SUCCESS, run(RUN));
     }
 
     @ParameterizedTest
@@ -79,27 +81,27 @@ class ParametersAndStoresTest extends EngineFixture {
             "UPDATE period SET starts_on = NULL                   | gave no value (NULL)"})
     void aLookupMustFindExactlyOneValue(String change, String message, CapturedOutput console) throws Exception {
         execute(change);
-        assertEquals(3, run(RUN));
-        assertTrue(console.getOut().contains(message), console.getOut());
-        assertEquals(List.of(), files("output"));
+        assertExit(INVALID, run(RUN));
+        assertOut(console, message);
+        assertNoReport();
     }
 
     @Test
     void aLookupWithOneColumnNeedsNoColumnName() throws Exception {
-        write("definitions/sql/open-period.sql", "SELECT MAX(starts_on) FROM period WHERE region = :REGION");
-        assertEquals(0, run(RUN));
+        writeSql("open-period.sql", "SELECT MAX(starts_on) FROM period WHERE region = :REGION");
+        assertExit(SUCCESS, run(RUN));
     }
 
     @Test
     void oneQueryFillsSeveralParametersAndRunsOnce(CapturedOutput console) throws Exception {
-        write("definitions/reports/SALES_OPEN.yaml", REPORT.replace(
+        writeReport("SALES_OPEN", REPORT.replace(
                 "  - { name: PERIOD_END,   type: LocalDate, source: derived, expression: \"quarterEnd(2025, 4)\" }",
                 "  - { name: PERIOD_END,   type: LocalDate, source: lookup, query: ../sql/open-period.sql }\n"
                         + "  - { name: SECRET,       type: String,    source: lookup, query: ../sql/open-period.sql, sensitive: true }"));
-        write("definitions/sql/open-period.sql", """
+        writeSql("open-period.sql", """
                 SELECT starts_on AS period_start, DATEADD(DAY, 91, starts_on) AS PERIOD_END, CONCAT(region, 'x9') AS Secret, region
                 FROM   period WHERE region = :REGION""");
-        assertEquals(0, run(RUN));
+        assertExit(SUCCESS, run(RUN));
         String out = console.getOut();
         assertEquals(List.of(List.of("Laptop", "700"), List.of("Mouse", "20.5")), rows("Laptop-Mouse-Too early.xlsx").subList(2, 4));
         assertTrue(out.contains("PERIOD_START = 2025-10-01 (lookup)"), out);
@@ -116,17 +118,17 @@ class ParametersAndStoresTest extends EngineFixture {
             "SELECT starts_on AS period_start, region AS PERIOD_START FROM period | sql/open-period.sql gives the column PERIOD_START twice",
             "SELECT NULL AS PERIOD_START, region FROM period         | sql/open-period.sql gave no value (NULL)"})
     void aLookupWithSeveralColumnsNeedsOneNamedLikeIt(String query, String message, CapturedOutput console) throws Exception {
-        write("definitions/sql/open-period.sql", query);
-        assertEquals(3, run(RUN));
-        assertTrue(console.getOut().contains(message), console.getOut());
-        assertEquals(List.of(), files("output"));
+        writeSql("open-period.sql", query);
+        assertExit(INVALID, run(RUN));
+        assertOut(console, message);
+        assertNoReport();
     }
 
     @Test
     void aFailedLookupQueryGivesExitCode2(CapturedOutput console) throws Exception {
         execute("DROP TABLE period");
-        assertEquals(2, run(RUN));
-        assertTrue(console.getOut().contains("The query of lookup PERIOD_START failed"), console.getOut());
+        assertExit(REPORT_FAILURE, run(RUN));
+        assertOut(console, "The query of lookup PERIOD_START failed");
     }
 
     /** The definitions folder is deleted, so nothing can still come from files. */

@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import static com.tx.report.Text.blankToNull;
+
 /**
  * The {@code --NAME=value} arguments from Control-M. The names in {@link #RESERVED} are for the engine; the
  * others are the report's input parameters.
@@ -30,6 +32,11 @@ public record CommandLine(String reportId, String controlMOrderId, String enviro
     /** Also used in file names, so nothing else is allowed. */
     private static final Pattern VALID_ID = Pattern.compile("[A-Za-z0-9_-]{1,100}");
 
+    private static final String PREFIX = "--";
+    private static final char ASSIGN = '=';
+    /** The shortest argument with a name: {@code --X=}. */
+    private static final int FIRST_ASSIGN = PREFIX.length() + 1;
+
     /** @throws ReportException with exit code 3, listing every problem */
     void requireValid() {
         if (!problems.isEmpty()) {
@@ -43,40 +50,38 @@ public record CommandLine(String reportId, String controlMOrderId, String enviro
         List<String> problems = new ArrayList<>();
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
-            int equals = arg.indexOf('=');
-            if (!arg.startsWith("--") || equals < 3) {
+            int equals = arg.indexOf(ASSIGN);
+            if (!arg.startsWith(PREFIX) || equals < FIRST_ASSIGN) {
                 // Without its value, which could be sensitive: which parameters are is not known yet.
                 problems.add("Argument " + (i + 1) + (equals > 0 ? " (" + arg.substring(0, equals) + "=…)" : "")
                         + " is not in the form --NAME=value; a value with spaces needs quotes");
                 continue;
             }
-            String name = arg.substring(2, equals);
+            String name = arg.substring(PREFIX.length(), equals);
             if (values.putIfAbsent(name, arg.substring(equals + 1).trim()) != null) {
                 problems.add(name + " is given more than once");
             }
         }
         String check = values.remove(CHECK_CONFIG);
-        boolean checkConfig = "true".equalsIgnoreCase(check);
-        if (check != null && !checkConfig && !"false".equalsIgnoreCase(check)) {
+        boolean checkConfig = Boolean.TRUE.toString().equalsIgnoreCase(check);
+        if (check != null && !checkConfig && !Boolean.FALSE.toString().equalsIgnoreCase(check)) {
             problems.add(CHECK_CONFIG + " must be true or false");
         }
-        String reportId = values.remove(REPORT_ID);
-        if (reportId == null || reportId.isEmpty()) {
+        String reportId = blankToNull(values.remove(REPORT_ID));
+        if (reportId == null) {
             if (!checkConfig) {
                 problems.add(REPORT_ID + " is required");
             }
-            reportId = null;
         } else if (!VALID_ID.matcher(reportId).matches()) {
             problems.add(REPORT_ID + " '" + reportId + "' may only contain letters, digits, _ and -");
             reportId = null;
         }
-        String orderId = values.remove(CONTROLM_ORDER_ID);
-        String environment = values.remove(REPORT_ENV);
+        String orderId = blankToNull(values.remove(CONTROLM_ORDER_ID));
+        String environment = blankToNull(values.remove(REPORT_ENV));
         if (checkConfig && !values.isEmpty()) {
             problems.add(CHECK_CONFIG + " does not use report parameters; remove " + String.join(", ", values.keySet()));
         }
-        return new CommandLine(reportId, orderId == null || orderId.isEmpty() ? null : orderId,
-                environment == null || environment.isEmpty() ? null : environment, checkConfig,
+        return new CommandLine(reportId, orderId, environment, checkConfig,
                 Collections.unmodifiableMap(values), List.copyOf(problems));
     }
 }

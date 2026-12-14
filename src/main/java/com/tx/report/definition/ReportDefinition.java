@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -35,9 +36,14 @@ public record ReportDefinition(String reportId, String owner, String datasource,
         return all;
     }
 
+    /** The parameter with this name, REPORT_ID included. */
+    public Optional<Parameter> parameter(String name) {
+        return allParameters().stream().filter(parameter -> parameter.name().equals(name)).findFirst();
+    }
+
     /** The database a dataset reads: its own, or else the report's. */
     public String datasourceOf(Dataset dataset) {
-        return dataset.datasource() == null ? datasource : dataset.datasource();
+        return ownOrReports(dataset.datasource());
     }
 
     /** Every data source that the report's queries use. */
@@ -50,7 +56,11 @@ public record ReportDefinition(String reportId, String owner, String datasource,
 
     /** The database a {@code lookup} parameter reads: its own, or else the report's. */
     public String datasourceOf(Parameter parameter) {
-        return parameter.datasource() == null ? datasource : parameter.datasource();
+        return ownOrReports(parameter.datasource());
+    }
+
+    private String ownOrReports(String own) {
+        return own == null ? datasource : own;
     }
 
     /**

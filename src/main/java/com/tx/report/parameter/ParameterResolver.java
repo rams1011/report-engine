@@ -14,6 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.tx.report.Text.isBlank;
+
 /** Turns the text from Control-M and the report's other sources into typed, checked values. */
 @Component
 public class ParameterResolver {
@@ -36,7 +38,7 @@ public class ParameterResolver {
     public Map<String, Object> resolve(ReportDefinition report, Map<String, String> inputs, LocalDateTime runTimestamp) {
         List<String> problems = new ArrayList<>();
         for (String name : inputs.keySet()) {
-            if (report.parameters().stream().noneMatch(p -> p.name().equals(name) && p.acceptsInput())) {
+            if (report.parameter(name).filter(Parameter::acceptsInput).isEmpty()) {
                 problems.add(name + " is not an input parameter of this report");
             }
         }
@@ -78,23 +80,18 @@ public class ParameterResolver {
         return values;
     }
 
-    /** An empty value counts as missing: Control-M passes {@code --NAME=} for a variable without a value. */
-    private static boolean isMissing(String text) {
-        return text == null || text.isBlank();
-    }
-
     /** Whether a message about the parameter could contain its value; without one, "is required" is safe to show. */
     private boolean hasValue(Parameter parameter, Map<String, String> inputs) {
         return switch (parameter.source()) {
-            case INPUT -> !isMissing(inputs.get(parameter.name())) || parameter.defaultValue() != null;
-            case ENVIRONMENT -> !isMissing(settings.parameters().get(parameter.name()));
+            case INPUT -> !isBlank(inputs.get(parameter.name())) || parameter.defaultValue() != null;
+            case ENVIRONMENT -> !isBlank(settings.parameters().get(parameter.name()));
             case LOOKUP -> false; // what a query finds is hidden in lookup()
             default -> true;
         };
     }
 
     private static Object input(Parameter parameter, String text) {
-        String given = isMissing(text) ? parameter.defaultValue() : text;
+        String given = isBlank(text) ? parameter.defaultValue() : text;
         if (given != null) {
             return ParameterValue.parse(parameter, given);
         }
@@ -105,24 +102,20 @@ public class ParameterResolver {
     }
 
     private static Object fixed(Parameter parameter, String override) {
-        return ParameterValue.parse(parameter, isMissing(override) ? parameter.value() : override);
+        return ParameterValue.parse(parameter, isBlank(override) ? parameter.value() : override);
     }
 
     /** @throws IllegalArgumentException if this server's settings have no valid value for the parameter */
     public Object environment(Parameter parameter) {
         String text = settings.parameters().get(parameter.name());
-        if (isMissing(text)) {
+        if (isBlank(text)) {
             throw new IllegalArgumentException("report.parameters." + parameter.name() + " is not in this server's settings");
         }
         return ParameterValue.parse(parameter, text);
     }
 
     private static Object derived(Parameter parameter, Map<String, Object> earlier) {
-        Object result = Expression.parse(parameter.expression()).evaluate(earlier);
-        if (result != null && !parameter.type().accepts(result)) {
-            throw new IllegalArgumentException(parameter.expression() + " does not give a " + parameter.type().label());
-        }
-        return ParameterValue.check(parameter, result);
+        return ParameterValue.check(parameter, ParameterValue.derive(parameter, earlier));
     }
 
     private Object lookup(ReportDefinition report, Parameter parameter, Map<String, Object> earlier,

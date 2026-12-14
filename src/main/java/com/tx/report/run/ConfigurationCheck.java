@@ -35,7 +35,6 @@ import java.util.Optional;
 public class ConfigurationCheck {
 
     private static final Logger log = LoggerFactory.getLogger(ConfigurationCheck.class);
-    private static final int CONNECTION_TEST_SECONDS = 10;
 
     private final ReportDefinitionStore definitions;
     private final DefinitionValidator validator;
@@ -44,6 +43,7 @@ public class ConfigurationCheck {
     private final List<ReportWriter> writers;
     private final Destinations destinations;
     private final String environment;
+    private final int checkSeconds;
 
     ConfigurationCheck(ReportDefinitionStore definitions, DefinitionValidator validator, ParameterResolver parameters,
                        DataSourceProvider dataSources, List<ReportWriter> writers, Destinations destinations,
@@ -55,6 +55,7 @@ public class ConfigurationCheck {
         this.writers = writers;
         this.destinations = destinations;
         this.environment = settings.env();
+        this.checkSeconds = Math.toIntExact(Math.max(1, settings.connections().checkTimeout().toSeconds()));
     }
 
     /** @throws ReportException with exit code 3 if anything is wrong; the problems have been logged */
@@ -132,7 +133,7 @@ public class ConfigurationCheck {
 
     private Optional<String> connect(String name, String reportId) {
         try (Connection connection = dataSources.get(name, reportId).getConnection()) {
-            return connection.isValid(CONNECTION_TEST_SECONDS) ? Optional.empty()
+            return connection.isValid(checkSeconds) ? Optional.empty()
                     : Optional.of("data source " + name + " does not answer");
         } catch (ReportException unknown) {
             return Optional.of(unknown.getMessage());
@@ -147,8 +148,7 @@ public class ConfigurationCheck {
      * repeated rows; the names inside them are only looked up when there is data.
      */
     private void checkTemplate(ReportDefinition report, List<String> problems) {
-        Map<String, Object> samples = new LinkedHashMap<>();
-        report.allParameters().forEach(parameter -> samples.put(parameter.name(), ParameterValue.sample(parameter)));
+        Map<String, Object> samples = ParameterValue.samples(report);
         Map<String, List<Map<String, Object>>> noRows = new LinkedHashMap<>();
         report.datasets().forEach(dataset -> noRows.put(dataset.name(), List.of()));
         try {

@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
+import static com.tx.report.parameter.TestParameter.byName;
+import static com.tx.report.parameter.TestParameter.input;
 import static com.tx.report.parameter.TestParameter.parameter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,12 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FileNamePatternTest {
 
-    private static final Map<String, Parameter> PARAMETERS = Map.of(
-            "MONTH", parameter("MONTH", ParameterType.INTEGER, ParameterSource.INPUT).build(),
-            "STATE", parameter("STATE", ParameterType.STRING, ParameterSource.INPUT).build(),
-            "STATES", parameter("STATES", ParameterType.STRING, ParameterSource.INPUT).multiple().build(),
-            "DAY", parameter("DAY", ParameterType.LOCAL_DATE, ParameterSource.INPUT).build(),
-            "AT", parameter("AT", ParameterType.LOCAL_DATE_TIME, ParameterSource.INPUT).build());
+    private static final Map<String, Parameter> PARAMETERS = byName(
+            input("MONTH", ParameterType.INTEGER),
+            input("STATE", ParameterType.STRING),
+            parameter("STATES", ParameterType.STRING, ParameterSource.INPUT).multiple().build(),
+            input("DAY", ParameterType.LOCAL_DATE),
+            input("AT", ParameterType.LOCAL_DATE_TIME));
 
     @Test
     void fillsAndFormats() {

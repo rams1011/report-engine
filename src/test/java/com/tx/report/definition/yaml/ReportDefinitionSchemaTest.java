@@ -6,6 +6,7 @@ import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import com.tx.report.EngineSettings;
+import com.tx.report.TestSettings;
 import com.tx.report.definition.DefinitionValidator;
 import com.tx.report.definition.ReportDefinition;
 import com.tx.report.parameter.Expression;
@@ -27,7 +28,6 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -180,7 +180,7 @@ class ReportDefinitionSchemaTest {
     private ReportDefinition engineCheck(String definition) throws Exception {
         Files.createDirectories(folder.resolve("reports"));
         Files.writeString(folder.resolve("reports/FULL.yaml"), definition);
-        EngineSettings settings = new EngineSettings("test", folder, Map.of(), Map.of(), Map.of());
+        EngineSettings settings = TestSettings.settings(folder);
         ReportDefinition report = new YamlReportDefinitionStore(settings).load("FULL");
         new DefinitionValidator(name -> "SELECT 1 AS ONE".getBytes(StandardCharsets.UTF_8)).validate("FULL", report);
         return report;

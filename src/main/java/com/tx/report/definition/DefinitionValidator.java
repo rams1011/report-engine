@@ -26,6 +26,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
+import static com.tx.report.Text.isBlank;
+
 /** Checks a definition before anything is queried. Works on the model, so it applies to every store. */
 @Component
 public class DefinitionValidator {
@@ -34,6 +36,8 @@ public class DefinitionValidator {
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
     private static final int EXCEL_ROWS = 1_048_576;
+    /** The only kind of file so far. */
+    private static final String EXCEL_EXTENSION = ".xlsx";
 
     private static final Set<ParameterSource> MULTIPLE =
             Set.of(ParameterSource.INPUT, ParameterSource.FIXED, ParameterSource.ENVIRONMENT);
@@ -205,9 +209,8 @@ public class DefinitionValidator {
             return;
         }
         collect(parameter, problems, () -> {
-            Expression expression = Expression.parse(parameter.expression());
             Map<String, Object> samples = new LinkedHashMap<>();
-            for (String used : expression.parameters()) {
+            for (String used : Expression.parse(parameter.expression()).parameters()) {
                 if (!earlier.containsKey(used)) {
                     throw new IllegalArgumentException(used + " is not a parameter defined above it");
                 }
@@ -216,10 +219,7 @@ public class DefinitionValidator {
                 }
                 samples.put(used, ParameterValue.sample(earlier.get(used)));
             }
-            Object result = expression.evaluate(samples);
-            if (!parameter.type().accepts(result)) {
-                throw new IllegalArgumentException(parameter.expression() + " does not give a " + parameter.type().label());
-            }
+            ParameterValue.derive(parameter, samples);
         });
     }
 
@@ -246,8 +246,8 @@ public class DefinitionValidator {
             for (String problem : new FileNamePattern(output.fileName()).problems(parameters)) {
                 problems.add("output.fileName: " + problem);
             }
-            if (!output.fileName().endsWith(".xlsx")) {
-                problems.add("output.fileName must end with .xlsx");
+            if (!output.fileName().endsWith(EXCEL_EXTENSION)) {
+                problems.add("output.fileName must end with " + EXCEL_EXTENSION);
             }
         }
         if (output.maxRows() < 1 || output.maxRows() > EXCEL_ROWS) {
@@ -274,9 +274,5 @@ public class DefinitionValidator {
             problems.add(what + ": " + missing.getMessage());
             return null;
         }
-    }
-
-    private static boolean isBlank(String text) {
-        return text == null || text.isBlank();
     }
 }

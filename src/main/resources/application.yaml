@@ -20,3 +20,11 @@ logging:
   level:
     root: warn
     com.tx.report: info
+
+# Defaults of the engine's own settings; an environment's application-<environment>.yaml can change them.
+report:
+  connections:
+    # The longest wait for a database connection; after that the run fails with exit code 1 (temporary).
+    timeout: 15s
+    # The longest wait for a database to answer --CHECK_CONFIG=true.
+    check-timeout: 10s

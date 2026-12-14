@@ -8,7 +8,9 @@ import org.springframework.boot.test.system.CapturedOutput;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static com.tx.report.run.ExitCode.SUCCESS;
+import static com.tx.report.run.ExitCode.REPORT_FAILURE;
+import static com.tx.report.run.ExitCode.INVALID;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,19 +26,19 @@ class RunDetailsLogTest extends EngineFixture {
                     "  - { name: LAST_SALE, type: LocalDate, source: lookup, query: ../sql/last.sql }",
                     "datasets:"));
 
-    private static final String[] RUN = {"--REPORT_ID=SALES_QTR", "--REPORT_YEAR=2025", "--REPORT_QUARTER=4",
-            "--ITEMS=Mouse,Laptop", "--TAX_ID=" + SECRET};
+    private static final String ITEMS = "--ITEMS=Mouse,Laptop";
+    private static final String TAX_ID = "--TAX_ID=" + SECRET;
 
     @BeforeEach
     void addParameters() throws Exception {
-        write("definitions/reports/SALES_QTR.yaml", REPORT);
-        write("definitions/sql/sales.sql", QUERY.replace("WHERE ", "WHERE item IN (:ITEMS) AND :TAX_ID IS NOT NULL AND"));
-        write("definitions/sql/last.sql", "SELECT MAX(sold_on) FROM sale WHERE region = :REGION");
+        writeReport(SALES_QTR, REPORT);
+        writeSql("sales.sql", QUERY.replace("WHERE ", "WHERE item IN (:ITEMS) AND :TAX_ID IS NOT NULL AND"));
+        writeSql("last.sql", "SELECT MAX(sold_on) FROM sale WHERE region = :REGION");
     }
 
     @Test
     void theRunCanBeUnderstoodFromItsLog(CapturedOutput console) throws Exception {
-        assertEquals(0, run(RUN), console.getAll());
+        assertExit(SUCCESS, runSales(ITEMS, TAX_ID), console.getAll());
         for (String detail : List.of(
                 "Running as " + System.getProperty("user.name"),
                 "Inputs: REPORT_YEAR = '2025', REPORT_QUARTER = '4', ITEMS = 'Mouse,Laptop', TAX_ID = (hidden)",
@@ -57,10 +59,10 @@ class RunDetailsLogTest extends EngineFixture {
 
     @Test
     void aFailedQueryIsInTheLogWithItsValues(CapturedOutput console) throws Exception {
-        write("definitions/sql/sales.sql", "SELECT nothing FROM sale WHERE item = :TAX_ID AND region = :REGION");
-        assertEquals(2, run(RUN));
-        assertTrue(console.getOut().contains("With TAX_ID = (hidden), REGION = '007'"), console.getOut());
-        assertTrue(console.getOut().contains("SELECT nothing FROM sale"), console.getOut());
+        writeSql("sales.sql", "SELECT nothing FROM sale WHERE item = :TAX_ID AND region = :REGION");
+        assertExit(REPORT_FAILURE, runSales(ITEMS, TAX_ID));
+        assertOut(console, "With TAX_ID = (hidden), REGION = '007'");
+        assertOut(console, "SELECT nothing FROM sale");
         assertSecretIsHidden(console);
     }
 
@@ -72,14 +74,14 @@ class RunDetailsLogTest extends EngineFixture {
             "S3CRET,            Argument 5 is not in the form",
             "--TAX ID=S3CRET,   TAX ID"})
     void aWrongSensitiveInputIsNotShownEither(String argument, String message, CapturedOutput console) throws Exception {
-        assertEquals(3, run(RUN[0], RUN[1], RUN[2], RUN[3], argument));
-        assertTrue(console.getOut().contains(message), console.getOut());
+        assertExit(INVALID, runSales(ITEMS, argument));
+        assertOut(console, message);
         assertSecretIsHidden(console);
     }
 
     @Test
     void aValueCannotForgeALogLine(CapturedOutput console) {
-        run(RUN[0], RUN[1], RUN[2], "--ITEMS=Mouse\n2026-01-01 00:00:00 INFO  forged");
+        runSales("--ITEMS=Mouse\n2026-01-01 00:00:00 INFO  forged");
         assertFalse(console.getOut().lines().anyMatch(line -> line.startsWith("2026-01-01 00:00:00")), console.getOut());
     }
 

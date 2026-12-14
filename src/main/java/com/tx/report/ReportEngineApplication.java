@@ -25,14 +25,34 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /** Entry point: one process produces one report and returns an {@link ExitCode}. */
 @SpringBootApplication
 @ConfigurationPropertiesScan
 public class ReportEngineApplication {
 
-    private static final String ENVIRONMENT = "report.env";
+    /** The engine's name: in Elastic, and for SQL Server as the application of its connections. */
+    public static final String NAME = "report-engine";
+    /** System properties the engine sets for Spring and reads back. */
+    public static final String HOME_PROPERTY = "report.home";
+    public static final String ENVIRONMENT_PROPERTY = "report.env";
+    /** The environment variable of a server that belongs to one environment. */
+    public static final String ENVIRONMENT_VARIABLE = "REPORT_ENV";
+
+    private static final String CONFIG_FOLDER = "config";
+    private static final String LOG_FOLDER = "logs";
+    private static final String LOG_EXTENSION = ".json";
+    private static final String CHECK_LOG_NAME = "check-config";
+    private static final String UNKNOWN_LOG_NAME = "unknown";
+    /** Enough of the trace ID to tell runs of the same second apart. */
+    private static final int TRACE_ID_IN_FILE_NAME = 8;
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+    private static final String SETTINGS_PREFIX = "application-";
+    private static final String SETTINGS_EXTENSION = ".yaml";
+    private static final Pattern ENVIRONMENT_NAME = Pattern.compile("[a-z0-9][a-z0-9_-]*");
+    /** The ECS version of the JSON log lines, as Spring Boot writes them. */
+    private static final String ECS_VERSION = "8.11";
 
     public static void main(String[] args) {
         System.exit(execute(args));
@@ -43,15 +63,17 @@ public class ReportEngineApplication {
         CommandLine commandLine = CommandLine.parse(args);
         // First of all, so that errors while Spring starts carry the IDs too.
         String traceId = RunLog.start(commandLine.reportId(), commandLine.controlMOrderId());
-        Path home = Path.of(System.getProperty("report.home", ".")).toAbsolutePath().normalize();
+        Path home = Path.of(System.getProperty(HOME_PROPERTY, ".")).toAbsolutePath().normalize();
         // One file per run: several processes cannot safely write to the same one.
-        Path logFile = home.resolve("logs").resolve((commandLine.checkConfig() ? "check-config" : commandLine.reportId() == null ? "unknown" : commandLine.reportId())
-                + "_" + LocalDateTime.now().format(FILE_TIME) + "_" + traceId.substring(0, 8) + ".json");
+        String logName = commandLine.checkConfig() ? CHECK_LOG_NAME
+                : commandLine.reportId() == null ? UNKNOWN_LOG_NAME : commandLine.reportId();
+        Path logFile = home.resolve(LOG_FOLDER).resolve(logName + "_" + LocalDateTime.now().format(FILE_TIME) + "_"
+                + traceId.substring(0, TRACE_ID_IN_FILE_NAME) + LOG_EXTENSION);
         try (ConfigurableApplicationContext context = start(home, logFile, commandLine)) {
             return run(context, commandLine, traceId).code();
         } catch (Exception failure) {
             // Spring has logged the details, unless it failed before logging was set up.
-            System.err.println("The report engine could not start; check its settings in " + home.resolve("config")
+            System.err.println("The report engine could not start; check its settings in " + home.resolve(CONFIG_FOLDER)
                     + " (trace ID " + traceId + "): " + rootMessage(failure));
             logStartFailure(logFile, commandLine, traceId, failure);
             return ExitCode.INVALID.code();
@@ -67,14 +89,14 @@ public class ReportEngineApplication {
         application.setRegisterShutdownHook(false);
         // For ${report.home} in the settings. Forward slashes: backslashes have a meaning in some JDBC addresses.
         String folder = home.toString().replace(File.separatorChar, '/');
-        System.setProperty("report.home", folder);
+        System.setProperty(HOME_PROPERTY, folder);
         String environment = environment(home, commandLine);
-        System.setProperty(ENVIRONMENT, environment);
+        System.setProperty(ENVIRONMENT_PROPERTY, environment);
         // A system property, so that SPRING_PROFILES_ACTIVE on the server can't add another environment.
         System.setProperty("spring.profiles.active", environment);
         application.setDefaultProperties(Map.of(
                 // Only these: by default Spring also reads a config folder where the job happens to be started.
-                "spring.config.location", "classpath:/,optional:file:" + folder + "/config/",
+                "spring.config.location", "classpath:/,optional:file:" + folder + "/" + CONFIG_FOLDER + "/",
                 "logging.file.name", logFile.toString()));
         return application.run();
     }
@@ -95,10 +117,10 @@ public class ReportEngineApplication {
             throw ReportException.invalid("REPORT_ENV is not set; set it as an environment variable on this server, or pass"
                     + " --REPORT_ENV=uat if the server runs several environments");
         }
-        if (!name.matches("[a-z0-9][a-z0-9_-]*")) {
+        if (!ENVIRONMENT_NAME.matcher(name).matches()) {
             throw ReportException.invalid("REPORT_ENV is '" + name + "'; it may only contain letters, digits, - and _");
         }
-        Path file = home.resolve("config").resolve("application-" + name + ".yaml");
+        Path file = home.resolve(CONFIG_FOLDER).resolve(SETTINGS_PREFIX + name + SETTINGS_EXTENSION);
         if (!Files.isRegularFile(file)) {
             throw ReportException.invalid("REPORT_ENV is " + name + ", but " + file + " does not exist");
         }
@@ -106,7 +128,7 @@ public class ReportEngineApplication {
     }
 
     private static String serverEnvironment() {
-        return lowerCase(System.getProperty(ENVIRONMENT, System.getenv("REPORT_ENV")));
+        return lowerCase(System.getProperty(ENVIRONMENT_PROPERTY, System.getenv(ENVIRONMENT_VARIABLE)));
     }
 
     private static String lowerCase(String name) {
@@ -143,8 +165,8 @@ public class ReportEngineApplication {
         line.put("@timestamp", Instant.now().toString());
         line.put("log", Map.of("level", "ERROR", "logger", ReportEngineApplication.class.getName()));
         String environment = serverEnvironment().isEmpty() ? lowerCase(commandLine.environment()) : serverEnvironment();
-        line.put("service", environment.isEmpty() ? Map.of("name", "report-engine")
-                : Map.of("name", "report-engine", "environment", environment));
+        line.put("service", environment.isEmpty() ? Map.of("name", NAME)
+                : Map.of("name", NAME, "environment", environment));
         line.put("message", "The report engine could not start: " + rootMessage(failure));
         line.put("trace", Map.of("id", traceId));
         if (commandLine.reportId() != null) {
@@ -153,7 +175,7 @@ public class ReportEngineApplication {
         if (commandLine.controlMOrderId() != null) {
             line.put("controlm", Map.of("order_id", commandLine.controlMOrderId()));
         }
-        line.put("ecs", Map.of("version", "8.11"));
+        line.put("ecs", Map.of("version", ECS_VERSION));
         try {
             Files.createDirectories(logFile.getParent());
             Files.writeString(logFile, new JsonMapper().writeValueAsString(line) + "\n", StandardOpenOption.CREATE_NEW);

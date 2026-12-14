@@ -10,13 +10,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 
+import static com.tx.report.run.ExitCode.SUCCESS;
+import static com.tx.report.run.ExitCode.INVALID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Reports in the shared definitions folder, in a folder per vertical, and in folders of any depth, side by side. */
 class VerticalsTest extends EngineFixture {
-
-    private static final String[] RUN = {"--REPORT_YEAR=2025", "--REPORT_QUARTER=4"};
 
     /** The fixture's report moves to finance; claims gets its own, and one stays shared. */
     @BeforeEach
@@ -33,47 +32,46 @@ class VerticalsTest extends EngineFixture {
 
     @Test
     void eachReportIsFoundWhereverItIs(CapturedOutput console) throws Exception {
-        for (String reportId : List.of("SALES_QTR", "CLAIMS_QTR", "SHARED_QTR")) {
-            assertEquals(0, run("--REPORT_ID=" + reportId, RUN[0], RUN[1]), reportId);
+        for (String reportId : List.of(SALES_QTR, "CLAIMS_QTR", "SHARED_QTR")) {
+            assertExit(SUCCESS, runReport(reportId), reportId);
         }
-        assertEquals(List.of("claims_qtr_2025Q4.xlsx", "sales_2025Q4.xlsx", "shared_qtr_2025Q4.xlsx"), files("output"));
+        assertEquals(List.of("claims_qtr_2025Q4.xlsx", SALES_FILE, "shared_qtr_2025Q4.xlsx"), reports());
         // Claims' own SQL, not the one of finance or the shared folder.
         assertEquals(List.of("Mouse", "20.5"), rows("claims_qtr_2025Q4.xlsx").get(2));
         assertEquals(3, rows("claims_qtr_2025Q4.xlsx").size());
 
-        assertEquals(0, run("--CHECK_CONFIG=true"));
-        assertTrue(console.getOut().contains("Reports checked: 3, no problems"), console.getOut());
+        assertExit(SUCCESS, checkConfig());
+        assertOut(console, "Reports checked: 3, no problems");
     }
 
     @Test
     void aReportIdMayBeUsedOnlyOnce(CapturedOutput console) throws Exception {
         report("claims", "SALES_QTR");
-        assertEquals(3, run("--REPORT_ID=SALES_QTR", RUN[0], RUN[1]));
-        assertTrue(console.getAll().contains("The report ID SALES_QTR is used more than once"), console.getAll());
-        assertEquals(3, run("--CHECK_CONFIG=true"));
-        assertEquals(List.of(), files("output"));
+        assertExit(INVALID, runSales());
+        assertConsole(console, "The report ID SALES_QTR is used more than once");
+        assertExit(INVALID, checkConfig());
+        assertNoReport();
     }
 
     @Test
     void aVerticalCannotUseAnotherVerticalsFiles(CapturedOutput console) throws Exception {
         write("definitions/claims/reports/CLAIMS_QTR.yaml", definition("CLAIMS_QTR")
                 .replace("query: ../sql/sales.sql", "query: ../../finance/sql/sales.sql"));
-        assertEquals(3, run("--REPORT_ID=CLAIMS_QTR", RUN[0], RUN[1]));
-        assertTrue(console.getAll().contains("'../../finance/sql/sales.sql' must be a file in the folder of claims"),
-                console.getAll());
+        assertExit(INVALID, runReport("CLAIMS_QTR"));
+        assertConsole(console, "'../../finance/sql/sales.sql' must be a file in the folder of claims");
     }
 
     @Test
     void aVerticalsReportReadsItsOwnFolderOnly(CapturedOutput console) throws Exception {
         Files.delete(home.resolve("definitions/finance/sql/sales.sql"));
-        assertEquals(3, run("--REPORT_ID=SALES_QTR", RUN[0], RUN[1]));
-        assertTrue(console.getAll().contains(Path.of("finance", "sql", "sales.sql") + " does not exist"), console.getAll());
+        assertExit(INVALID, runSales());
+        assertConsole(console, Path.of("finance", "sql", "sales.sql") + " does not exist");
     }
 
     @Test
     void anUnknownReportSaysWhereItWasLookedFor(CapturedOutput console) throws Exception {
-        assertEquals(3, run("--REPORT_ID=NOTHING", RUN[0], RUN[1]));
-        assertTrue(console.getAll().contains("there is no NOTHING.yaml in"), console.getAll());
+        assertExit(INVALID, runReport("NOTHING"));
+        assertConsole(console, "there is no NOTHING.yaml in");
     }
 
     /** A folder per report, with its SQL and template next to it, and folders nested inside a vertical. */
@@ -90,29 +88,29 @@ class VerticalsTest extends EngineFixture {
                 .replace("query: ../sql/sales.sql", "query: ../../sql/sales.sql")
                 .replace("template: ../templates/sales.xlsx", "template: ../../templates/sales.xlsx"));
 
-        assertEquals(0, run("--REPORT_ID=QS_QTR", RUN[0], RUN[1]));
-        assertTrue(console.getOut().contains("running finance/quicksolver/QS_QTR/qs.sql"), console.getOut());
+        assertExit(SUCCESS, runReport("QS_QTR"));
+        assertOut(console, "running finance/quicksolver/QS_QTR/qs.sql");
         assertEquals(3, rows("qs_qtr_2025Q4.xlsx").size());
-        assertEquals(0, run("--REPORT_ID=NESTED_QTR", RUN[0], RUN[1]));
-        assertTrue(console.getOut().contains("running finance/sql/sales.sql"), console.getOut());
-        assertEquals(0, run("--CHECK_CONFIG=true"));
-        assertTrue(console.getOut().contains("Reports checked: 5, no problems"), console.getOut());
+        assertExit(SUCCESS, runReport("NESTED_QTR"));
+        assertOut(console, "running finance/sql/sales.sql");
+        assertExit(SUCCESS, checkConfig());
+        assertOut(console, "Reports checked: 5, no problems");
     }
 
     /** A path is relative to the report's own file, so a shared report's path without ../ looks in reports. */
     @Test
     void pathsAreRelativeToTheReportsFile(CapturedOutput console) throws Exception {
-        write("definitions/reports/SHARED_QTR.yaml", definition("SHARED_QTR").replace("query: ../sql/", "query: sql/"));
-        assertEquals(3, run("--REPORT_ID=SHARED_QTR", RUN[0], RUN[1]));
-        assertTrue(console.getAll().contains(Path.of("reports", "sql", "sales.sql") + " does not exist"), console.getAll());
+        writeReport("SHARED_QTR", definition("SHARED_QTR").replace("query: ../sql/", "query: sql/"));
+        assertExit(INVALID, runReport("SHARED_QTR"));
+        assertConsole(console, Path.of("reports", "sql", "sales.sql") + " does not exist");
     }
 
     @Test
     void aSharedReportCannotLeaveTheDefinitionsFolder(CapturedOutput console) throws Exception {
-        write("definitions/reports/SHARED_QTR.yaml", definition("SHARED_QTR")
+        writeReport("SHARED_QTR", definition("SHARED_QTR")
                 .replace("query: ../sql/sales.sql", "query: ../../sales.sql"));
-        assertEquals(3, run("--REPORT_ID=SHARED_QTR", RUN[0], RUN[1]));
-        assertTrue(console.getAll().contains("'../../sales.sql' must be a file in the definitions folder"), console.getAll());
+        assertExit(INVALID, runReport("SHARED_QTR"));
+        assertConsole(console, "'../../sales.sql' must be a file in the definitions folder");
     }
 
     /** Hidden folders, such as .git or .idea, are never searched. */
@@ -120,8 +118,8 @@ class VerticalsTest extends EngineFixture {
     void hiddenFoldersAreSkipped(CapturedOutput console) throws Exception {
         write("definitions/.git/SALES_QTR.yaml", "nonsense");
         write("definitions/finance/.idea/HIDDEN.yaml", "nonsense");
-        assertEquals(0, run("--CHECK_CONFIG=true"));
-        assertTrue(console.getOut().contains("Reports checked: 3, no problems"), console.getOut());
+        assertExit(SUCCESS, checkConfig());
+        assertOut(console, "Reports checked: 3, no problems");
     }
 
     /** A copy of the fixture's report with its own ID, file name and SQL; claims' SQL finds only the mouse. */

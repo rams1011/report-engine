@@ -1,7 +1,6 @@
 package com.tx.report.data;
 
 import com.tx.report.definition.ReportDefinition;
-import com.tx.report.definition.ResourceStore;
 import com.tx.report.parameter.LookupQuery;
 import com.tx.report.parameter.ParameterSource;
 import org.springframework.stereotype.Component;
@@ -13,11 +12,9 @@ import java.util.stream.Collectors;
 class DatabaseLookupQuery implements LookupQuery {
 
     private final DatasetReader reader;
-    private final ResourceStore resources;
 
-    DatabaseLookupQuery(DatasetReader reader, ResourceStore resources) {
+    DatabaseLookupQuery(DatasetReader reader) {
         this.reader = reader;
-        this.resources = resources;
     }
 
     @Override
@@ -30,7 +27,7 @@ class DatabaseLookupQuery implements LookupQuery {
                 .collect(Collectors.joining(", "));
         try {
             return reader.readRow(new DatasetReader.Query(report, "lookup " + names, report.datasourceOf(parameter),
-                    parameter.query(), resources.readText(parameter.query()), earlier));
+                    parameter.query(), earlier));
         } catch (IllegalArgumentException notOneValue) {
             throw new IllegalArgumentException(parameter.query() + " " + notOneValue.getMessage(), notOneValue);
         }

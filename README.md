@@ -657,6 +657,14 @@ report:
 ```
 
 - `${report.home}` stands for the engine's folder, the one with `config` and `logs`.
+- **Connection timeouts** have built-in defaults. An environment can change them:
+
+  ```yaml
+  report:
+    connections:
+      timeout: 15s         # the longest wait for a connection; after that the run ends with exit code 1
+      check-timeout: 10s   # the longest wait for a database to answer --CHECK_CONFIG=true
+  ```
 - Passwords aren't supported yet, and one in the address is refused. Use integrated security: the server needs the SQL Server driver's `mssql-jdbc_auth` DLL on its path, and the service account needs read access.
 
 **Which environment runs:** `REPORT_ENV` chooses the file; `uat` reads `application-uat.yaml`.

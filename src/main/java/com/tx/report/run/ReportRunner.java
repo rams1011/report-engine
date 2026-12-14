@@ -1,6 +1,7 @@
 package com.tx.report.run;
 
 import com.tx.report.EngineSettings;
+import com.tx.report.ReportEngineApplication;
 import com.tx.report.data.DataSourceProvider;
 import com.tx.report.data.DatasetReader;
 import com.tx.report.data.ReportConnections;
@@ -8,7 +9,6 @@ import com.tx.report.definition.DefinitionValidator;
 import com.tx.report.definition.ReportDefinition;
 import com.tx.report.definition.ReportDefinition.Shape;
 import com.tx.report.definition.ReportDefinitionStore;
-import com.tx.report.definition.ResourceStore;
 import com.tx.report.output.Destinations;
 import com.tx.report.output.FileNamePattern;
 import com.tx.report.output.ReportWriter;
@@ -30,11 +30,14 @@ import java.util.Map;
 public class ReportRunner {
 
     private static final Logger log = LoggerFactory.getLogger(ReportRunner.class);
+    /** Windows' name for this computer, shown in the log. */
+    private static final String COMPUTER_NAME_VARIABLE = "COMPUTERNAME";
+    private static final String UNKNOWN_COMPUTER = "this computer";
+    private static final long BYTES_PER_KB = 1024;
 
     private final String environment;
     private final ReportDefinitionStore definitions;
     private final DefinitionValidator validator;
-    private final ResourceStore resources;
     private final ParameterResolver parameters;
     private final DataSourceProvider dataSources;
     private final ReportConnections connections;
@@ -42,12 +45,11 @@ public class ReportRunner {
     private final List<ReportWriter> writers;
     private final Destinations destinations;
 
-    ReportRunner(ReportDefinitionStore definitions, DefinitionValidator validator, ResourceStore resources,
-                 ParameterResolver parameters, DataSourceProvider dataSources, ReportConnections connections,
-                 DatasetReader datasets, List<ReportWriter> writers, Destinations destinations, EngineSettings settings) {
+    ReportRunner(ReportDefinitionStore definitions, DefinitionValidator validator, ParameterResolver parameters,
+                 DataSourceProvider dataSources, ReportConnections connections, DatasetReader datasets,
+                 List<ReportWriter> writers, Destinations destinations, EngineSettings settings) {
         this.definitions = definitions;
         this.validator = validator;
-        this.resources = resources;
         this.parameters = parameters;
         this.dataSources = dataSources;
         this.connections = connections;
@@ -65,7 +67,8 @@ public class ReportRunner {
         long started = System.nanoTime();
         log.info("Report {} started in environment {} (trace ID {})", commandLine.reportId(), environment, traceId);
         log.info("Running as {} on {} with Java {}. Settings and logs are in {}", System.getProperty("user.name"),
-                System.getenv().getOrDefault("COMPUTERNAME", "this computer"), Runtime.version(), System.getProperty("report.home"));
+                System.getenv().getOrDefault(COMPUTER_NAME_VARIABLE, UNKNOWN_COMPUTER), Runtime.version(),
+                System.getProperty(ReportEngineApplication.HOME_PROPERTY));
         Prepared run = RunLog.step("prepare", () -> prepare(commandLine));
 
         Map<String, List<Map<String, Object>>> data = query(run);
@@ -141,7 +144,7 @@ public class ReportRunner {
                 : "The report has more than " + run.report().output().maxRows() + " rows (output.maxRows), reached in dataset "
                 + dataset.name();
         return datasets.read(new DatasetReader.Query(run.report(), "dataset " + dataset.name(), run.report().datasourceOf(dataset),
-                dataset.query(), resources.readText(dataset.query()), run.values()), single ? 1 : rowsLeft, tooMany);
+                dataset.query(), run.values()), single ? 1 : rowsLeft, tooMany);
     }
 
     private Path write(Prepared run, Map<String, List<Map<String, Object>>> data) {
@@ -150,7 +153,7 @@ public class ReportRunner {
         log.info("Writing {} from template {} to destination {} ({})", run.fileName(), run.report().output().template(),
                 run.report().destination().target(), run.folder());
         Path file = destinations.write(run.folder(), run.fileName(), out -> writer.write(run.report(), run.values(), data, out));
-        log.info("File written in {} s, {} KB", RunLog.seconds(started), (file.toFile().length() + 1023) / 1024);
+        log.info("File written in {} s, {} KB", RunLog.seconds(started), (file.toFile().length() + BYTES_PER_KB - 1) / BYTES_PER_KB);
         return file;
     }
 }

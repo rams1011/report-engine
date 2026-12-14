@@ -81,6 +81,6 @@ public class ReportConnections {
 
     /** SERIALIZABLE gives the same view elsewhere, but on SQL Server it would lock what it reads. */
     static int isolation(String url) {
-        return url.startsWith("jdbc:sqlserver:") ? SQLServerConnection.TRANSACTION_SNAPSHOT : Connection.TRANSACTION_SERIALIZABLE;
+        return ConfiguredDataSources.isSqlServer(url) ? SQLServerConnection.TRANSACTION_SNAPSHOT : Connection.TRANSACTION_SERIALIZABLE;
     }
 }

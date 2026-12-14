@@ -2,6 +2,8 @@ package com.tx.report.data;
 
 import com.microsoft.sqlserver.jdbc.SQLServerConnection;
 import com.tx.report.EngineSettings;
+import com.tx.report.ReportEngineApplication;
+import com.tx.report.TestSettings;
 import com.zaxxer.hikari.HikariConfig;
 import microsoft.sql.DateTimeOffset;
 import org.junit.jupiter.api.Test;
@@ -14,11 +16,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** What can be checked for SQL Server without a server. */
 class ConfiguredDataSourcesTest {
 
+    private static final String REPORT_ID = "SALES";
+
     @Test
     void sqlServerSeesWhichReportIsRunning() {
         HikariConfig config = ConfiguredDataSources.config("DB",
-                new EngineSettings.Database("jdbc:sqlserver://db;databaseName=policy;integratedSecurity=true"), "SALES");
-        assertEquals("report-engine:SALES", config.getDataSourceProperties().get("applicationName"));
+                new EngineSettings.Database("jdbc:sqlserver://db;databaseName=policy;integratedSecurity=true"),
+                TestSettings.CONNECTIONS, REPORT_ID);
+        assertEquals(ReportEngineApplication.NAME + ":" + REPORT_ID, config.getDataSourceProperties().get("applicationName"));
+        assertEquals(TestSettings.CONNECTIONS.timeout().toMillis(), config.getConnectionTimeout());
         assertTrue(config.isReadOnly());
     }
 

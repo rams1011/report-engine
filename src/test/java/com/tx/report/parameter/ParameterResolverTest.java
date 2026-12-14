@@ -1,6 +1,7 @@
 package com.tx.report.parameter;
 
 import com.tx.report.EngineSettings;
+import com.tx.report.TestSettings;
 import com.tx.report.definition.ReportDefinition;
 import com.tx.report.definition.ReportDefinition.Parameter;
 import com.tx.report.run.ExitCode;
@@ -17,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static com.tx.report.parameter.TestParameter.derived;
+import static com.tx.report.parameter.TestParameter.input;
 import static com.tx.report.parameter.TestParameter.parameter;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -26,6 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ParameterResolverTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 2, 3, 4, 5);
+    private static final String REPORT_ID = "R";
+    private static final String LOOKUP_FILE = "q.sql";
 
     @Test
     void convertsEveryType() {
@@ -34,7 +39,7 @@ class ParameterResolverTest {
                 input("S", ParameterType.STRING), input("I", ParameterType.INTEGER), input("L", ParameterType.LONG),
                 input("D", ParameterType.BIG_DECIMAL), input("B", ParameterType.BOOLEAN),
                 input("DAY", ParameterType.LOCAL_DATE), input("AT", ParameterType.LOCAL_DATE_TIME));
-        assertEquals(Map.of("REPORT_ID", "R", "S", "007", "I", 7, "L", 9876543210L, "D", new BigDecimal("1.50"), "B", true,
+        assertEquals(Map.of(ReportDefinition.REPORT_ID, REPORT_ID, "S", "007", "I", 7, "L", 9876543210L, "D", new BigDecimal("1.50"), "B", true,
                 "DAY", LocalDate.of(2026, 10, 31), "AT", LocalDateTime.of(2026, 10, 31, 14, 30)), values);
     }
 
@@ -44,7 +49,7 @@ class ParameterResolverTest {
                 parameter("PERIL", ParameterType.INTEGER, ParameterSource.FIXED).value("13").build(),
                 parameter("RUN_TIMESTAMP", ParameterType.LOCAL_DATE_TIME, ParameterSource.SYSTEM).build(),
                 derived("START", ParameterType.LOCAL_DATE, "yearStart(YEAR)"));
-        assertEquals(Map.of("REPORT_ID", "R", "YEAR", 2025, "PERIL", 13, "RUN_TIMESTAMP", NOW, "START", LocalDate.of(2025, 1, 1)), values);
+        assertEquals(Map.of(ReportDefinition.REPORT_ID, REPORT_ID, "YEAR", 2025, "PERIL", 13, "RUN_TIMESTAMP", NOW, "START", LocalDate.of(2025, 1, 1)), values);
     }
 
     @Test
@@ -79,7 +84,7 @@ class ParameterResolverTest {
     void aListIsWrittenWithCommas() {
         Parameter states = parameter("STATES", ParameterType.STRING, ParameterSource.INPUT).multiple().pattern("[A-Z]{2}").build();
         Map<String, Object> values = resolve(Map.of("STATES", "MA, NH"), states, derived("TEXT", ParameterType.STRING, "join(STATES, ' + ')"));
-        assertEquals(Map.of("REPORT_ID", "R", "STATES", List.of("MA", "NH"), "TEXT", "MA + NH"), values);
+        assertEquals(Map.of(ReportDefinition.REPORT_ID, REPORT_ID, "STATES", List.of("MA", "NH"), "TEXT", "MA + NH"), values);
         assertProblem("has an empty value", () -> resolve(Map.of("STATES", "MA,,NH"), states));
         assertProblem("'Nh' does not match the pattern", () -> resolve(Map.of("STATES", "MA,Nh"), states));
         assertProblem("at most 2000", () -> resolve(Map.of("STATES", "MA" + ",MA".repeat(2000)), states));
@@ -127,26 +132,18 @@ class ParameterResolverTest {
 
     @Test
     void noLookupRunsWhileAnInputIsWrong() {
-        Parameter month = parameter("MONTH", ParameterType.INTEGER, ParameterSource.LOOKUP).query("q.sql").build();
+        Parameter month = parameter("MONTH", ParameterType.INTEGER, ParameterSource.LOOKUP).query(LOOKUP_FILE).build();
         // The wrong input comes after the lookup; the lookup of this test fails if it is asked for a value.
         assertProblem("YEAR: 'x' is not a whole number", () -> resolve(Map.of("YEAR", "x"), month, input("YEAR", ParameterType.INTEGER)));
     }
 
     private static Object lookup(ParameterType type, Object found) {
-        return resolve(Map.of(), found, parameter("L", type, ParameterSource.LOOKUP).query("q.sql").build()).get("L");
+        return resolve(Map.of(), found, parameter("L", type, ParameterSource.LOOKUP).query(LOOKUP_FILE).build()).get("L");
     }
 
     private static void assertProblem(String expected, Executable action) {
         String message = assertThrows(ReportException.class, action).getMessage();
         assertTrue(message.contains(expected), expected + " not in " + message);
-    }
-
-    private static Parameter input(String name, ParameterType type) {
-        return parameter(name, type, ParameterSource.INPUT).build();
-    }
-
-    private static Parameter derived(String name, ParameterType type, String expression) {
-        return parameter(name, type, ParameterSource.DERIVED).expression(expression).build();
     }
 
     private static Map<String, Object> resolve(Map<String, String> inputs, Parameter... parameters) {
@@ -155,12 +152,12 @@ class ParameterResolverTest {
 
     /** @param found what a lookup query finds; {@code null} if none may run */
     private static Map<String, Object> resolve(Map<String, String> inputs, Object found, Parameter... parameters) {
-        EngineSettings settings = new EngineSettings("test", null, Map.of(), Map.of(), Map.of("REGION", "MA,NH", "BAD", "x"));
+        EngineSettings settings = TestSettings.withParameters(Map.of("REGION", "MA,NH", "BAD", "x"));
         LookupQuery lookups = (report, parameter, earlier) -> {
             assertNotNull(found, "no query may run");
             return new LookupQuery.Row(List.of("VALUE"), List.of(found));
         };
         return new ParameterResolver(settings, lookups).resolve(
-                new ReportDefinition("R", "o", "DB", 1, false, List.of(parameters), List.of(), null, null), inputs, NOW);
+                new ReportDefinition(REPORT_ID, "o", "DB", 1, false, List.of(parameters), List.of(), null, null), inputs, NOW);
     }
 }

@@ -8,7 +8,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import java.nio.file.Files;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static com.tx.report.run.ExitCode.SUCCESS;
+import static com.tx.report.run.ExitCode.INVALID;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -16,20 +17,18 @@ class ConfigurationCheckTest extends EngineFixture {
 
     @Test
     void aCorrectConfigurationGivesExitCode0AndNoReport(CapturedOutput console) throws Exception {
-        assertEquals(0, run("--CHECK_CONFIG=true"));
-        assertTrue(console.getOut().contains("SALES_QTR: OK"), console.getOut());
-        assertEquals(List.of(), files("output"));
+        assertExit(SUCCESS, checkConfig());
+        assertOut(console, "SALES_QTR: OK");
+        assertNoReport();
     }
 
     @Test
     void everyReportIsCheckedAndLoggedUnderItsOwnId(CapturedOutput console) throws Exception {
-        write("definitions/reports/A_BROKEN.yaml", "formatVersion: 1\nnonsense: true");
-        write("definitions/reports/B_BROKEN.yaml", DEFINITION.replace("SALES_QTR", "B_BROKEN").replace("owner: finance", "owner:"));
-        assertEquals(3, run("--CHECK_CONFIG=true"));
-        for (String message : List.of("nonsense", "owner is missing", "SALES_QTR: OK", "Reports checked: 3, with problems: 2")) {
-            assertTrue(console.getOut().contains(message), message + " not in " + console.getOut());
-        }
-        for (String id : List.of("A_BROKEN", "B_BROKEN", "SALES_QTR")) {
+        writeReport("A_BROKEN", "formatVersion: 1\nnonsense: true");
+        writeReport("B_BROKEN", DEFINITION.replace(SALES_QTR, "B_BROKEN").replace("owner: finance", "owner:"));
+        assertExit(INVALID, checkConfig());
+        assertOut(console, "nonsense", "owner is missing", "SALES_QTR: OK", "Reports checked: 3, with problems: 2");
+        for (String id : List.of("A_BROKEN", "B_BROKEN", SALES_QTR)) {
             assertTrue(log().stream().anyMatch(line -> line.at("/report/id").asString().equals(id)
                     && line.at("/message").asString().startsWith(id + ":")), id);
         }
@@ -37,9 +36,9 @@ class ConfigurationCheckTest extends EngineFixture {
 
     @Test
     void oneReportCanBeCheckedAlone() throws Exception {
-        write("definitions/reports/BROKEN.yaml", "nonsense");
-        assertEquals(0, run("--CHECK_CONFIG=true", "--REPORT_ID=SALES_QTR"));
-        assertEquals(3, run("--CHECK_CONFIG=true", "--REPORT_ID=BROKEN"));
+        writeReport("BROKEN", "nonsense");
+        assertExit(SUCCESS, checkConfig("--REPORT_ID=" + SALES_QTR));
+        assertExit(INVALID, checkConfig("--REPORT_ID=BROKEN"));
     }
 
     @ParameterizedTest
@@ -70,33 +69,33 @@ class ConfigurationCheckTest extends EngineFixture {
     void findsMistakesInADefinition(String original, String replacement, String message, CapturedOutput console) throws Exception {
         String changed = DEFINITION.replace(original, replacement);
         assertFalse(changed.equals(DEFINITION), "the mistake is not in the definition");
-        write("definitions/reports/SALES_QTR.yaml", changed);
-        assertEquals(3, run("--CHECK_CONFIG=true"));
-        assertTrue(console.getOut().contains(message), console.getOut());
+        writeReport(SALES_QTR, changed);
+        assertExit(INVALID, checkConfig());
+        assertOut(console, message);
     }
 
     @Test
     void findsAnUnknownNameInTheTemplate(CapturedOutput console) throws Exception {
         // The template still says {{REGION}}, outside its repeated row. Names inside are only checked by a run with data.
-        write("definitions/reports/SALES_QTR.yaml", DEFINITION.replace("REGION", "AREA"));
-        write("definitions/sql/sales.sql", QUERY.replace("REGION", "AREA"));
-        assertEquals(3, run("--CHECK_CONFIG=true"));
-        assertTrue(console.getOut().contains("templates/sales.xlsx could not be filled"), console.getOut());
-        assertTrue(console.getOut().contains("REGION"), console.getOut());
+        writeReport(SALES_QTR, DEFINITION.replace("REGION", "AREA"));
+        writeSql("sales.sql", QUERY.replace("REGION", "AREA"));
+        assertExit(INVALID, checkConfig());
+        assertOut(console, "templates/sales.xlsx could not be filled");
+        assertOut(console, "REGION");
     }
 
     @Test
     void findsAnUnreachableDatabase(CapturedOutput console) throws Exception {
-        settings("jdbc:h2:tcp://localhost:1/sales");
-        assertEquals(3, run("--CHECK_CONFIG=true"));
-        assertTrue(console.getOut().contains("no connection to data source SALES_DB"), console.getOut());
+        settings(UNREACHABLE_DATABASE);
+        assertExit(INVALID, checkConfig());
+        assertOut(console, "no connection to data source SALES_DB");
     }
 
     @Test
     void findsADestinationThatCannotBeUsed(CapturedOutput console) throws Exception {
-        Files.writeString(home.resolve("output"), "a file, not a folder");
-        assertEquals(3, run("--CHECK_CONFIG=true"));
-        assertTrue(console.getOut().contains("SALES_QTR: can't write to destination SALES_REPORTS"), console.getOut());
+        Files.writeString(home.resolve(OUTPUT), "a file, not a folder");
+        assertExit(INVALID, checkConfig());
+        assertOut(console, "SALES_QTR: can't write to destination SALES_REPORTS");
     }
 
     @ParameterizedTest
@@ -104,7 +103,7 @@ class ConfigurationCheckTest extends EngineFixture {
             "--CHECK_CONFIG=yes                        | CHECK_CONFIG must be true or false",
             "--CHECK_CONFIG=true --REPORT_YEAR=2025    | does not use report parameters; remove REPORT_YEAR"})
     void wrongArgumentsGiveExitCode3(String arguments, String message, CapturedOutput console) {
-        assertEquals(3, run(arguments.trim().split(" ")));
-        assertTrue(console.getOut().contains(message), console.getOut());
+        assertExit(INVALID, run(arguments.trim().split(" ")));
+        assertOut(console, message);
     }
 }

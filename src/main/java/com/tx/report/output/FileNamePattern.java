@@ -25,6 +25,14 @@ public final class FileNamePattern {
     /** Not allowed in a Windows file name; the slashes also keep a value from changing the folder. */
     private static final Pattern FORBIDDEN = Pattern.compile("[\\\\/:*?\"<>|\\p{Cntrl}]");
 
+    /** The format of a date or date and time without one of its own. */
+    private static final String DATE_TIME_FORMAT = "yyyyMMddHHmmss";
+    private static final String DATE_FORMAT = "yyyyMMdd";
+    /** A number's format: zeros only, such as 00. */
+    private static final String NUMBER_FORMAT = "0+";
+    /** Any date and time, to try a format on. */
+    private static final LocalDateTime EXAMPLE = LocalDateTime.of(2026, 1, 2, 3, 4, 5);
+
     private final String pattern;
 
     public FileNamePattern(String pattern) {
@@ -57,14 +65,13 @@ public final class FileNamePattern {
 
     private static boolean isValid(String format, ParameterType type) {
         if (type.isNumber()) {
-            return format.matches("0+");
+            return format.matches(NUMBER_FORMAT);
         }
         if (!type.isDate()) {
             return false;
         }
         try {
-            LocalDateTime example = LocalDateTime.of(2026, 1, 2, 3, 4, 5);
-            DateTimeFormatter.ofPattern(format).format(type == ParameterType.LOCAL_DATE ? example.toLocalDate() : example);
+            DateTimeFormatter.ofPattern(format).format(type == ParameterType.LOCAL_DATE ? EXAMPLE.toLocalDate() : EXAMPLE);
             return true;
         } catch (RuntimeException invalid) {
             return false;
@@ -92,10 +99,10 @@ public final class FileNamePattern {
 
     private static String text(Object value, String format) {
         if (value instanceof LocalDateTime dateTime) {
-            return DateTimeFormatter.ofPattern(format == null ? "yyyyMMddHHmmss" : format).format(dateTime);
+            return DateTimeFormatter.ofPattern(format == null ? DATE_TIME_FORMAT : format).format(dateTime);
         }
         if (value instanceof LocalDate date) {
-            return DateTimeFormatter.ofPattern(format == null ? "yyyyMMdd" : format).format(date);
+            return DateTimeFormatter.ofPattern(format == null ? DATE_FORMAT : format).format(date);
         }
         if (value instanceof Number && format != null) {
             return new DecimalFormat(format, DecimalFormatSymbols.getInstance(Locale.ROOT)).format(value);

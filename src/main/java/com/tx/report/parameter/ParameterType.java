@@ -19,6 +19,12 @@ public enum ParameterType {
     LOCAL_DATE(LocalDate.class, "a date such as 2026-10-31 or 20261031", ParameterType::parseDate),
     LOCAL_DATE_TIME(LocalDateTime.class, "a date and time such as 2026-10-31T14:30:00", LocalDateTime::parse);
 
+    /** The sample date: the first of a month and of a year, which every function accepts. */
+    private static final LocalDate SAMPLE_DATE = LocalDate.of(2026, 1, 1);
+    private static final String SAMPLE_TEXT = "-";
+    /** 2026-10-31 has it, 20261031 doesn't. */
+    private static final String DATE_SEPARATOR = "-";
+
     private final Class<?> javaType;
     private final String description;
     private final Function<String, Object> parser;
@@ -49,13 +55,13 @@ public enum ParameterType {
     /** Any value of this type that works in every {@link DerivedFunction}, for checking a definition. */
     public Object sample() {
         return switch (this) {
-            case STRING -> "-";
+            case STRING -> SAMPLE_TEXT;
             case INTEGER -> 1;
             case LONG -> 1L;
             case BIG_DECIMAL -> BigDecimal.ONE;
             case BOOLEAN -> true;
-            case LOCAL_DATE -> LocalDate.of(2026, 1, 1);
-            case LOCAL_DATE_TIME -> LocalDateTime.of(2026, 1, 1, 0, 0);
+            case LOCAL_DATE -> SAMPLE_DATE;
+            case LOCAL_DATE_TIME -> SAMPLE_DATE.atStartOfDay();
         };
     }
 
@@ -106,13 +112,13 @@ public enum ParameterType {
     }
 
     private static Boolean parseBoolean(String text) {
-        if (text.equalsIgnoreCase("true") || text.equalsIgnoreCase("false")) {
+        if (text.equalsIgnoreCase(Boolean.TRUE.toString()) || text.equalsIgnoreCase(Boolean.FALSE.toString())) {
             return Boolean.valueOf(text);
         }
         throw new IllegalArgumentException(text);
     }
 
     private static LocalDate parseDate(String text) {
-        return LocalDate.parse(text, text.contains("-") ? DateTimeFormatter.ISO_LOCAL_DATE : DateTimeFormatter.BASIC_ISO_DATE);
+        return LocalDate.parse(text, text.contains(DATE_SEPARATOR) ? DateTimeFormatter.ISO_LOCAL_DATE : DateTimeFormatter.BASIC_ISO_DATE);
     }
 }

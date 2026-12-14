@@ -20,6 +20,12 @@ public final class RunLog {
     static final String STEP = "report.step";
     static final String ORDER_ID = "controlm.order_id";
 
+    /** W3C Trace Context: 16 bytes for a trace ID, 8 for a span ID. */
+    private static final int TRACE_ID_BYTES = 16;
+    private static final int SPAN_ID_BYTES = 8;
+    private static final String RUN_STEP = "run";
+    private static final String CHECK_STEP = "check";
+    private static final double NANOS_PER_SECOND = 1e9;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private RunLog() {
@@ -28,10 +34,10 @@ public final class RunLog {
     /** Starts a run's IDs on this thread and returns its trace ID. Called before Spring starts. */
     public static String start(String reportId, String controlMOrderId) {
         clear();
-        String traceId = randomHex(16);
+        String traceId = randomHex(TRACE_ID_BYTES);
         MDC.put(TRACE_ID, traceId);
-        MDC.put(SPAN_ID, randomHex(8));
-        MDC.put(STEP, "run");
+        MDC.put(SPAN_ID, randomHex(SPAN_ID_BYTES));
+        MDC.put(STEP, RUN_STEP);
         if (reportId != null) {
             MDC.put(REPORT_ID, reportId);
         }
@@ -54,7 +60,7 @@ public final class RunLog {
     public static <T> T step(String name, Supplier<T> work) {
         String outerSpan = MDC.get(SPAN_ID);
         String outerStep = MDC.get(STEP);
-        MDC.put(SPAN_ID, randomHex(8));
+        MDC.put(SPAN_ID, randomHex(SPAN_ID_BYTES));
         MDC.put(STEP, name);
         T result = work.get();
         MDC.put(SPAN_ID, outerSpan);
@@ -67,7 +73,7 @@ public final class RunLog {
         String outer = MDC.get(REPORT_ID);
         MDC.put(REPORT_ID, reportId);
         try {
-            return step("check", work);
+            return step(CHECK_STEP, work);
         } finally {
             if (outer == null) {
                 MDC.remove(REPORT_ID);
@@ -79,7 +85,7 @@ public final class RunLog {
 
     /** The time since {@code startedNanos}, for messages. */
     public static String seconds(long startedNanos) {
-        return String.format(Locale.ROOT, "%.1f", (System.nanoTime() - startedNanos) / 1e9);
+        return String.format(Locale.ROOT, "%.1f", (System.nanoTime() - startedNanos) / NANOS_PER_SECOND);
     }
 
     private static String randomHex(int bytes) {

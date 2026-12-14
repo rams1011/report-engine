@@ -1,7 +1,8 @@
 package com.tx.report.parameter;
 
 import java.time.DateTimeException;
-import java.time.LocalDate;
+import java.time.Month;
+import java.time.Year;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAccessor;
@@ -12,14 +13,17 @@ import java.util.function.Function;
 
 /** The functions a {@code derived} parameter can use. Definitions cannot contain code of their own. */
 enum DerivedFunction {
-    YEAR_START("yearStart(year)", a -> LocalDate.of(integer(a, 0), 1, 1)),
-    YEAR_END("yearEnd(year)", a -> LocalDate.of(integer(a, 0), 12, 31)),
+    YEAR_START("yearStart(year)", a -> Year.of(integer(a, 0)).atDay(1)),
+    YEAR_END("yearEnd(year)", a -> Year.of(integer(a, 0)).atMonth(Month.DECEMBER).atEndOfMonth()),
     QUARTER_START("quarterStart(year, quarter)", a -> firstMonthOfQuarter(a).atDay(1)),
-    QUARTER_END("quarterEnd(year, quarter)", a -> firstMonthOfQuarter(a).plusMonths(2).atEndOfMonth()),
+    QUARTER_END("quarterEnd(year, quarter)", a -> lastMonthOfQuarter(a).atEndOfMonth()),
     MONTH_START("monthStart(year, month)", a -> YearMonth.of(integer(a, 0), integer(a, 1)).atDay(1)),
     MONTH_END("monthEnd(year, month)", a -> YearMonth.of(integer(a, 0), integer(a, 1)).atEndOfMonth()),
     FORMAT("format(date, 'pattern')", DerivedFunction::format),
     JOIN("join(list, 'separator')", DerivedFunction::join);
+
+    private static final int QUARTERS = 4;
+    private static final int MONTHS_PER_QUARTER = 3;
 
     private final String usage;
     private final Function<List<Object>, Object> body;
@@ -61,10 +65,14 @@ enum DerivedFunction {
 
     private static YearMonth firstMonthOfQuarter(List<Object> values) {
         int quarter = integer(values, 1);
-        if (quarter < 1 || quarter > 4) {
-            throw new IllegalArgumentException("quarter must be 1 to 4, not " + quarter);
+        if (quarter < 1 || quarter > QUARTERS) {
+            throw new IllegalArgumentException("quarter must be 1 to " + QUARTERS + ", not " + quarter);
         }
-        return YearMonth.of(integer(values, 0), quarter * 3 - 2);
+        return YearMonth.of(integer(values, 0), (quarter - 1) * MONTHS_PER_QUARTER + 1);
+    }
+
+    private static YearMonth lastMonthOfQuarter(List<Object> values) {
+        return firstMonthOfQuarter(values).plusMonths(MONTHS_PER_QUARTER - 1);
     }
 
     private static int integer(List<Object> values, int index) {

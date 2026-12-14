@@ -1,5 +1,6 @@
 package com.tx.report.output;
 
+import com.tx.report.Text;
 import com.tx.report.definition.ReportDefinition.Parameter;
 
 import java.util.ArrayList;
@@ -9,11 +10,14 @@ import java.util.Map;
 /** Folders below a destination, with parameters as in a {@link FileNamePattern}: {@code all7/{REPORT_YEAR}}. */
 public final class FolderPattern {
 
+    /** Either slash separates folders. */
+    private static final String SEPARATOR = "[/\\\\]";
+
     private final List<String> names;
 
     /** @param pattern {@code null} for the destination folder itself */
     public FolderPattern(String pattern) {
-        this.names = pattern == null || pattern.isBlank() ? List.of() : List.of(pattern.split("[/\\\\]", -1));
+        this.names = Text.isBlank(pattern) ? List.of() : List.of(pattern.split(SEPARATOR, -1));
     }
 
     /** What is wrong with the pattern itself, given the report's parameters. */

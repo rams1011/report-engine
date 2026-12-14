@@ -12,7 +12,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Map;
-import java.util.TreeSet;
 
 /** The folders finished reports are written to. A file gets its final name only when it is complete. */
 @Component
@@ -21,6 +20,11 @@ public class Destinations {
     public interface Content {
         void writeTo(OutputStream file) throws IOException;
     }
+
+    /** A file being written has this extension until it is complete. */
+    private static final String PART_EXTENSION = ".part";
+    private static final String REPORT_PREFIX = "report-";
+    private static final String CHECK_PREFIX = "check-";
 
     private final Map<String, EngineSettings.Destination> destinations;
 
@@ -53,12 +57,7 @@ public class Destinations {
     }
 
     private Path root(String target) {
-        EngineSettings.Destination destination = destinations.get(target);
-        if (destination == null) {
-            throw ReportException.invalid("This environment has no destination " + target
-                    + "; its settings contain " + new TreeSet<>(destinations.keySet()));
-        }
-        return destination.path();
+        return EngineSettings.named(destinations, target, "This environment has no destination " + target).path();
     }
 
     /** @throws ReportException with exit code 3 if files can't be created in the destination */
@@ -66,7 +65,7 @@ public class Destinations {
         Path folder = root(target);
         try {
             Files.createDirectories(folder);
-            Files.delete(Files.createTempFile(folder, "check-", ".part"));
+            Files.delete(Files.createTempFile(folder, CHECK_PREFIX, PART_EXTENSION));
         } catch (IOException failure) {
             throw ReportException.invalid("can't write to destination " + target + ": " + failure);
         }
@@ -77,7 +76,7 @@ public class Destinations {
         Path temporary = null;
         try {
             Files.createDirectories(folder);
-            temporary = Files.createTempFile(folder, "report-", ".part");
+            temporary = Files.createTempFile(folder, REPORT_PREFIX, PART_EXTENSION);
             try (OutputStream file = Files.newOutputStream(temporary)) {
                 content.writeTo(file);
             }

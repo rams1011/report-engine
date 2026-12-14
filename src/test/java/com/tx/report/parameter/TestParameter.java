@@ -3,7 +3,10 @@ package com.tx.report.parameter;
 import com.tx.report.definition.ReportDefinition.Parameter;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Builds a parameter definition from only what a test cares about. */
 public final class TestParameter {
@@ -32,6 +35,21 @@ public final class TestParameter {
 
     public static TestParameter parameter(String name, ParameterType type, ParameterSource source) {
         return new TestParameter(name, type, source);
+    }
+
+    public static Parameter input(String name, ParameterType type) {
+        return parameter(name, type, ParameterSource.INPUT).build();
+    }
+
+    public static Parameter derived(String name, ParameterType type, String expression) {
+        return parameter(name, type, ParameterSource.DERIVED).expression(expression).build();
+    }
+
+    /** The parameters by name, as the patterns of file and folder names look them up. */
+    public static Map<String, Parameter> byName(Parameter... parameters) {
+        Map<String, Parameter> byName = new LinkedHashMap<>();
+        Arrays.stream(parameters).forEach(parameter -> byName.put(parameter.name(), parameter));
+        return byName;
     }
 
     public TestParameter multiple() {
