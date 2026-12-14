@@ -54,7 +54,10 @@ class ConfiguredDataSources implements DataSourceProvider {
     @Override
     public String describe(String name) {
         EngineSettings.Database database = databases.get(name);
-        return database == null ? "unknown" : describeUrl(database.url());
+        if (database == null) {
+            return "unknown";
+        }
+        return describeUrl(database.url()) + (database.hasLogin() ? ", user " + database.username() : "");
     }
 
     /** Only the server and the database: any other part of an address could be a secret. */
@@ -69,6 +72,10 @@ class ConfiguredDataSources implements DataSourceProvider {
         HikariConfig config = new HikariConfig();
         config.setPoolName(name);
         config.setJdbcUrl(database.url());
+        if (database.hasLogin()) {
+            config.setUsername(database.username());
+            config.setPassword(database.password());
+        }
         config.setReadOnly(true);
         config.setMaximumPoolSize(POOL_SIZE);
         config.setConnectionTimeout(connectionTimeout.toMillis());

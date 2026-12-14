@@ -193,6 +193,14 @@ abstract class EngineFixture {
         write(SETTINGS, Files.readString(home.resolve(SETTINGS)).replace(DATABASE, url));
     }
 
+    /** Makes the fixture's data source log in with this user name and password instead of integrated security. */
+    void login(String username, String password) throws IOException {
+        String url = "url: \"" + DATABASE + "\"\n";
+        String settings = Files.readString(home.resolve(SETTINGS));
+        assertTrue(settings.contains(url), "the fixture's data source is not in the settings");
+        write(SETTINGS, settings.replace(url, url + "      username: \"" + username + "\"\n      password: \"" + password + "\"\n"));
+    }
+
     /** Adds lines at the end of the settings of every environment, under {@code report:}. */
     void appendSettings(String lines) throws IOException {
         write(SETTINGS, Files.readString(home.resolve(SETTINGS)) + lines);

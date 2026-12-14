@@ -31,7 +31,7 @@ class ConfiguredDataSourcesTest {
     @Test
     void sqlServerSeesWhichReportIsRunning() {
         HikariConfig config = ConfiguredDataSources.config("DB",
-                new EngineSettings.Database("jdbc:sqlserver://db;databaseName=policy;integratedSecurity=true"),
+                new EngineSettings.Database("jdbc:sqlserver://db;databaseName=policy;integratedSecurity=true", null, null),
                 TestSettings.DATABASE.connectionTimeout(), REPORT_ID);
         assertEquals(ReportEngineApplication.NAME + ":" + REPORT_ID, config.getDataSourceProperties().get("applicationName"));
         assertEquals(TestSettings.DATABASE.connectionTimeout().toMillis(), config.getConnectionTimeout());
@@ -60,7 +60,7 @@ class ConfiguredDataSourcesTest {
     void eachReportGetsItsOwnConnectionTimeout() {
         Duration longer = TestSettings.DATABASE.connectionTimeout().multipliedBy(2);
         ConfiguredDataSources dataSources = new ConfiguredDataSources(new EngineSettings(TestSettings.ENVIRONMENT, null,
-                Map.of(H2_NAME, new EngineSettings.Database(H2_URL)), Map.of(), Map.of(), TestSettings.DATABASE));
+                Map.of(H2_NAME, new EngineSettings.Database(H2_URL, null, null)), Map.of(), Map.of(), TestSettings.DATABASE));
         try {
             HikariDataSource standard = (HikariDataSource) dataSources.get(H2_NAME, report(DatabaseSettings.NONE));
             HikariDataSource own = (HikariDataSource) dataSources.get(H2_NAME,

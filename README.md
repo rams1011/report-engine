@@ -685,7 +685,20 @@ report:
   ```
 
   Each timeout must be at least `1s`; otherwise the engine doesn't start.
-- Passwords aren't supported yet, and one in the address is refused. Use integrated security: the server needs the SQL Server driver's `mssql-jdbc_auth` DLL on its path, and the service account needs read access.
+- **How the engine logs in** is chosen per data source:
+  - **Integrated security** (recommended): `integratedSecurity=true` in the address. The engine uses the account it runs as. The server needs the SQL Server driver's `mssql-jdbc_auth` DLL on its path, and the service account needs read access.
+  - **User name and password:** for a database that the service account can't use. Leave `integratedSecurity=true` out of the address and add:
+
+    ```yaml
+    report:
+      datasources:
+        SURCHARGE_DB:
+          url: "jdbc:sqlserver://uat-sql02;databaseName=surcharge;encrypt=true"
+          username: report_reader
+          password: ${SURCHARGE_DB_PASSWORD}   # from an environment variable of the server
+    ```
+
+    Give the password through an environment variable, never in the file: the settings are in Git. A variable that isn't set stops the engine with exit code 3 and names it. A password in the address is refused. The log shows the user name, never the password. A wrong password fails the run with exit code 1, like any failed connection.
 
 **Which environment runs:** `REPORT_ENV` chooses the file; `uat` reads `application-uat.yaml`.
 

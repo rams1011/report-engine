@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -29,6 +30,9 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
 
     private static final String DATABASE = "report.database.";
     private static final Pattern PASSWORD_IN_URL = Pattern.compile(".*;\\s*(password|pwd)\\s*=.*");
+    /** A {@code ${VARIABLE}} that Spring left as it is, because the variable is not set. */
+    private static final Pattern UNSET_VARIABLE = Pattern.compile(".*\\$\\{([^}:]+).*");
+    private static final Pattern INTEGRATED_SECURITY = Pattern.compile(".*;\\s*integratedsecurity\\s*=\\s*true.*");
 
     public EngineSettings {
         if (database == null) {
@@ -43,14 +47,7 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
         datasources = datasources == null ? Map.of() : Map.copyOf(datasources);
         destinations = destinations == null ? Map.of() : Map.copyOf(destinations);
         parameters = parameters == null ? Map.of() : Map.copyOf(parameters);
-        datasources.forEach((name, source) -> {
-            if (Text.isBlank(source.url())) {
-                throw new IllegalArgumentException("report.datasources." + name + ".url is not set");
-            }
-            if (PASSWORD_IN_URL.matcher(source.url().toLowerCase(Locale.ROOT)).matches()) {
-                throw new IllegalArgumentException("report.datasources." + name + ".url must not contain a password");
-            }
-        });
+        datasources.forEach((name, source) -> source.check("report.datasources." + name));
         destinations.forEach((name, destination) -> destination.check("report.destinations." + name + ".folder"));
     }
 
@@ -76,8 +73,50 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
         return definitionsFolder.toAbsolutePath().normalize();
     }
 
-    /** @param url JDBC address; for SQL Server with {@code integratedSecurity=true} */
-    public record Database(String url) {
+    /**
+     * A database, reached with the service account ({@code integratedSecurity=true} in the address) or with a
+     * database login. The password belongs in an environment variable: {@code password: ${POLICY_DB_PASSWORD}}.
+     *
+     * @param url      JDBC address, without a password
+     * @param username database login; {@code null} for integrated security
+     * @param password the login's password; {@code null} for integrated security
+     */
+    public record Database(String url, String username, String password) {
+
+        public boolean hasLogin() {
+            return !Text.isBlank(username);
+        }
+
+        private void check(String setting) {
+            if (Text.isBlank(url)) {
+                throw new IllegalArgumentException(setting + ".url is not set");
+            }
+            String address = url.toLowerCase(Locale.ROOT);
+            if (PASSWORD_IN_URL.matcher(address).matches()) {
+                throw new IllegalArgumentException(setting + ".url must not contain a password; use " + setting + ".password");
+            }
+            unsetVariable(setting + ".username", username);
+            unsetVariable(setting + ".password", password);
+            if (Text.isBlank(username) != Text.isBlank(password)) {
+                throw new IllegalArgumentException(setting + ": set both username and password, or neither");
+            }
+            if (hasLogin() && INTEGRATED_SECURITY.matcher(address).matches()) {
+                throw new IllegalArgumentException(setting + ": use either username and password or integratedSecurity=true, not both");
+            }
+        }
+
+        private static void unsetVariable(String setting, String value) {
+            Matcher unset = value == null ? null : UNSET_VARIABLE.matcher(value);
+            if (unset != null && unset.matches()) {
+                throw new IllegalArgumentException(setting + " uses the variable " + unset.group(1) + ", which is not set");
+            }
+        }
+
+        /** Never shows the password, wherever the settings are printed. */
+        @Override
+        public String toString() {
+            return "Database[url=" + url + (hasLogin() ? ", username=" + username + ", password=*****" : "") + "]";
+        }
     }
 
     /** @param folder complete path, such as {@code D:/reports/dia} or {@code //server/share/dia} */

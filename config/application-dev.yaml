@@ -3,6 +3,9 @@ report:
   datasources:                  # the names are used in report definitions and are the same in every environment
     POLICY_DB:
       url: "jdbc:sqlserver://TODO-DEV-SERVER;databaseName=TODO;integratedSecurity=true"
+      # Or a database login: leave integratedSecurity=true out of the url and set
+      # username: report_reader
+      # password: ${POLICY_DB_PASSWORD}     # an environment variable of the server, never the password itself
   destinations:                 # complete paths: D:/folder or //server/share/folder
     DIA_REPORTS:     { folder: "D:/reports/dev/dia" }
     FINANCE_REPORTS: { folder: "D:/reports/dev/finance" }
