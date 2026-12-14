@@ -37,7 +37,7 @@ class ParametersAndStoresTest extends EngineFixture {
             datasets:
               sales: { query: ../sql/items.sql }
             output:
-              type: TEMPLATE
+              type: EXCEL
               template: ../templates/sales.xlsx
               fileName: "{ITEM_TEXT}.xlsx"
             destination: { target: SALES_REPORTS }

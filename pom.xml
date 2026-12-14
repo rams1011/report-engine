@@ -20,7 +20,7 @@
         <!-- Runs on Java 17 and later. -->
         <java.version>17</java.version>
         <!-- Use the released 1.0.0 once it is published (build plan, M0). -->
-        <excel-template-engine.version>1.0.0-SNAPSHOT</excel-template-engine.version>
+        <template-engine.version>1.0.0-SNAPSHOT</template-engine.version>
     </properties>
 
     <dependencies>
@@ -45,9 +45,9 @@
             <artifactId>jackson-dataformat-yaml</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.tx.excel</groupId>
-            <artifactId>excel-template-engine</artifactId>
-            <version>${excel-template-engine.version}</version>
+            <groupId>com.tx.template</groupId>
+            <artifactId>template-engine</artifactId>
+            <version>${template-engine.version}</version>
         </dependency>
 
         <dependency>

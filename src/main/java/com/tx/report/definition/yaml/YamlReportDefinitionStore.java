@@ -219,13 +219,13 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
                 }
             }
             ReportDefinition.Output output = report.output == null ? null : new ReportDefinition.Output(
-                    report.output.type == null ? ReportDefinition.OutputType.TEMPLATE
+                    report.output.type == null ? ReportDefinition.OutputType.EXCEL
                             : choose(ReportDefinition.OutputType.values(), Enum::name, report.output.type, "output.type", problems),
                     resource(report.output.template, "output.template"), report.output.fileName,
                     report.output.maxRows == null ? ReportDefinition.Output.DEFAULT_MAX_ROWS : report.output.maxRows,
                     report.output.whenEmpty == null ? ReportDefinition.WhenEmpty.PRODUCE : choose(ReportDefinition.WhenEmpty.values(),
                             Enum::name, report.output.whenEmpty, "output.whenEmpty", problems),
-                    textFormats(report.output.textFormats));
+                    textFormats(report.output.textFormats), csv(report.output.csv));
             if (!problems.isEmpty()) {
                 throw ReportException.invalid(file + " has problems", problems);
             }
@@ -235,6 +235,23 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
                     List.copyOf(parameters), List.copyOf(datasets), output,
                     report.destination == null ? null
                             : new ReportDefinition.Destination(report.destination.target, report.destination.path));
+        }
+
+        /** The CSV settings with the defaults filled in; {@code null} if there are none. */
+        private ReportDefinition.Csv csv(Csv csv) {
+            if (csv == null) {
+                return null;
+            }
+            ReportDefinition.Csv standard = ReportDefinition.Csv.DEFAULT;
+            return new ReportDefinition.Csv(
+                    csv.delimiter == null ? standard.delimiter() : choose(ReportDefinition.Delimiter.values(),
+                            ReportDefinition.Delimiter::label, csv.delimiter, "output.csv.delimiter", problems),
+                    csv.encoding == null ? standard.encoding() : choose(ReportDefinition.Encoding.values(),
+                            ReportDefinition.Encoding::label, csv.encoding, "output.csv.encoding", problems),
+                    csv.bom == null ? standard.bom() : csv.bom,
+                    csv.lineEnding == null ? standard.lineEnding() : choose(ReportDefinition.LineEnding.values(),
+                            Enum::name, csv.lineEnding, "output.csv.lineEnding", problems),
+                    csv.protectFormulas == null ? standard.protectFormulas() : csv.protectFormulas);
         }
     }
 
@@ -288,7 +305,10 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
     }
 
     record Output(String type, String template, String fileName, Integer maxRows, String whenEmpty,
-                  TextFormats textFormats) {
+                  TextFormats textFormats, Csv csv) {
+    }
+
+    record Csv(String delimiter, String encoding, Boolean bom, String lineEnding, Boolean protectFormulas) {
     }
 
     record Destination(String target, String path) {

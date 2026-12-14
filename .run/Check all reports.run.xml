@@ -1,0 +1,14 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Check all reports" type="Application" factoryName="Application">
+    <envs>
+      <env name="REPORT_ENV" value="local" />
+    </envs>
+    <option name="MAIN_CLASS_NAME" value="com.tx.report.ReportEngineApplication" />
+    <module name="report-engine" />
+    <option name="PROGRAM_PARAMETERS" value="--CHECK_CONFIG=true" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

@@ -7,7 +7,8 @@ spring:
 
 logging:
   # The file is for Elastic, one JSON object per line. The console is for people reading Control-M output,
-  # so it has no stack traces; those are in the file.
+  # so it has no stack traces; those are in the file. [%mdc] shows the run's IDs, as in the file: report.id,
+  # trace.id, span.id, report.step and controlm.order_id.
   structured:
     format:
       file: ecs
@@ -16,7 +17,7 @@ logging:
         name: report-engine
         environment: ${report.env}
   pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss} %-5level %msg%n%nopex"
+    console: "%d{yyyy-MM-dd HH:mm:ss} %-5level [%mdc] %msg%n%nopex"
   level:
     root: warn
     com.tx.report: info

@@ -29,7 +29,7 @@ public record CommandLine(String reportId, String controlMOrderId, String enviro
     /** Names a report can't use for its own parameters. */
     public static final Set<String> RESERVED = Set.of(REPORT_ID, CONTROLM_ORDER_ID, CHECK_CONFIG, REPORT_ENV);
 
-    /** Also used in file names, so nothing else is allowed. */
+    /** Also used in file names and on every log line, so nothing else is allowed. */
     private static final Pattern VALID_ID = Pattern.compile("[A-Za-z0-9_-]{1,100}");
 
     private static final String PREFIX = "--";
@@ -77,6 +77,11 @@ public record CommandLine(String reportId, String controlMOrderId, String enviro
             reportId = null;
         }
         String orderId = blankToNull(values.remove(CONTROLM_ORDER_ID));
+        // Shown on every log line, so it must not be able to start a line of its own.
+        if (orderId != null && !VALID_ID.matcher(orderId).matches()) {
+            problems.add(CONTROLM_ORDER_ID + " may only contain letters, digits, _ and -");
+            orderId = null;
+        }
         String environment = blankToNull(values.remove(REPORT_ENV));
         if (checkConfig && !values.isEmpty()) {
             problems.add(CHECK_CONFIG + " does not use report parameters; remove " + String.join(", ", values.keySet()));

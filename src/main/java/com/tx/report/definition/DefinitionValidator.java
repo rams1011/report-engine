@@ -3,10 +3,12 @@ package com.tx.report.definition;
 import com.tx.report.DatabaseSettings;
 import com.tx.report.definition.ReportDefinition.Dataset;
 import com.tx.report.definition.ReportDefinition.Output;
+import com.tx.report.definition.ReportDefinition.OutputType;
 import com.tx.report.definition.ReportDefinition.Parameter;
 import com.tx.report.definition.ReportDefinition.TextFormats;
 import com.tx.report.output.FileNamePattern;
 import com.tx.report.output.FolderPattern;
+import com.tx.report.output.csv.CsvTemplateNames;
 import com.tx.report.parameter.Expression;
 import com.tx.report.parameter.ParameterSource;
 import com.tx.report.parameter.ParameterType;
@@ -14,6 +16,7 @@ import com.tx.report.parameter.ParameterValue;
 import com.tx.report.parameter.SystemValue;
 import com.tx.report.run.CommandLine;
 import com.tx.report.run.ReportException;
+import com.tx.template.csv.CsvTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.format.DateTimeFormatter;
@@ -40,8 +43,10 @@ public class DefinitionValidator {
     private static final String DATABASE = "database.";
 
     private static final int EXCEL_ROWS = 1_048_576;
-    /** The only kind of file so far. */
+    /** All rows are in memory before the file is written. */
+    private static final int CSV_ROWS = 1_000_000;
     private static final String EXCEL_EXTENSION = ".xlsx";
+    private static final String CSV_EXTENSION = ".csv";
 
     private static final Set<ParameterSource> MULTIPLE =
             Set.of(ParameterSource.INPUT, ParameterSource.FIXED, ParameterSource.ENVIRONMENT);
@@ -89,7 +94,7 @@ public class DefinitionValidator {
         if (report.output() == null) {
             problems.add("output is missing");
         } else {
-            checkOutput(report.output(), parameters, problems);
+            checkOutput(report, parameters, problems);
         }
         if (report.destination() == null || isBlank(report.destination().target())) {
             problems.add("destination.target is missing; it names the folder for the report's file");
@@ -243,19 +248,31 @@ public class DefinitionValidator {
         }
     }
 
-    private void checkOutput(Output output, Map<String, Parameter> parameters, List<String> problems) {
-        read(output.template(), "output.template", resources::read, problems);
+    private void checkOutput(ReportDefinition report, Map<String, Parameter> parameters, List<String> problems) {
+        Output output = report.output();
+        boolean csv = output.type() == OutputType.CSV;
+        if (csv) {
+            checkCsvTemplate(report, parameters, problems);
+        } else {
+            read(output.template(), "output.template", resources::read, problems);
+            if (output.csv() != null) {
+                problems.add("output.csv is only for type CSV");
+            }
+        }
+        String extension = csv ? CSV_EXTENSION : EXCEL_EXTENSION;
         if (isBlank(output.fileName())) {
             problems.add("output.fileName is missing");
         } else {
             for (String problem : new FileNamePattern(output.fileName()).problems(parameters)) {
                 problems.add("output.fileName: " + problem);
             }
-            if (!output.fileName().endsWith(EXCEL_EXTENSION)) {
-                problems.add("output.fileName must end with " + EXCEL_EXTENSION);
+            if (!output.fileName().endsWith(extension)) {
+                problems.add("output.fileName must end with " + extension + (csv ? " for type CSV" : ""));
             }
         }
-        if (output.maxRows() < 1 || output.maxRows() > EXCEL_ROWS) {
+        if (csv && (output.maxRows() < 1 || output.maxRows() > CSV_ROWS)) {
+            problems.add("output.maxRows must be from 1 to " + CSV_ROWS + " for type CSV, as all rows are held in memory");
+        } else if (!csv && (output.maxRows() < 1 || output.maxRows() > EXCEL_ROWS)) {
             problems.add("output.maxRows must be from 1 to " + EXCEL_ROWS + ", the most that fit on an Excel sheet");
         }
         TextFormats formats = output.textFormats();
@@ -265,6 +282,19 @@ public class DefinitionValidator {
             } catch (IllegalArgumentException invalid) {
                 problems.add("output.textFormats: '" + pattern + "' is not a date pattern");
             }
+        }
+    }
+
+    private void checkCsvTemplate(ReportDefinition report, Map<String, Parameter> parameters, List<String> problems) {
+        Output output = report.output();
+        ReportDefinition.Csv csv = output.csvOrDefault();
+        if (csv.bom() && csv.encoding() != ReportDefinition.Encoding.UTF_8) {
+            problems.add("output.csv.bom is only for encoding UTF-8");
+        }
+        String text = read(output.template(), "output.template", resources::readText, problems);
+        if (text != null) {
+            CsvTemplateNames.problems(CsvTemplate.parse(text, csv.delimiter().character()), parameters, report.datasets())
+                    .forEach(problem -> problems.add(output.template() + ", " + problem));
         }
     }
 

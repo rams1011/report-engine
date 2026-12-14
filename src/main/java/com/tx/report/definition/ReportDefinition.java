@@ -5,6 +5,8 @@ import com.tx.report.parameter.ParameterSource;
 import com.tx.report.parameter.ParameterType;
 
 import java.math.BigDecimal;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -113,10 +115,79 @@ public record ReportDefinition(String reportId, String owner, String datasource,
      * @param fileName  pattern such as {@code sales_{REPORT_YEAR}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx}
      * @param maxRows   the most rows all datasets together may have
      * @param whenEmpty what to do if no dataset has data
+     * @param csv       how a CSV file is written; {@code null} if the definition does not say, which for a CSV file
+     *                  means {@link Csv#DEFAULT}
      */
     public record Output(OutputType type, String template, String fileName, int maxRows, WhenEmpty whenEmpty,
-                         TextFormats textFormats) {
+                         TextFormats textFormats, Csv csv) {
         public static final int DEFAULT_MAX_ROWS = 20_000;
+
+        /** How a CSV file is written, with the defaults for what the definition does not say. */
+        public Csv csvOrDefault() {
+            return csv == null ? Csv.DEFAULT : csv;
+        }
+    }
+
+    /**
+     * How a CSV file is written.
+     *
+     * @param bom             a UTF-8 byte-order mark first, so that Excel reads the file as UTF-8
+     * @param protectFormulas a text value that a spreadsheet would run as a formula gets a {@code '} first
+     */
+    public record Csv(Delimiter delimiter, Encoding encoding, boolean bom, LineEnding lineEnding, boolean protectFormulas) {
+        public static final Csv DEFAULT = new Csv(Delimiter.COMMA, Encoding.UTF_8, false, LineEnding.CRLF, true);
+    }
+
+    public enum Delimiter {
+        COMMA(",", ','), SEMICOLON(";", ';'), PIPE("|", '|'), TAB("TAB", '\t');
+
+        private final String label;
+        private final char character;
+
+        Delimiter(String label, char character) {
+            this.label = label;
+            this.character = character;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public char character() {
+            return character;
+        }
+    }
+
+    public enum Encoding {
+        UTF_8(StandardCharsets.UTF_8), WINDOWS_1252(Charset.forName("windows-1252"));
+
+        private final Charset charset;
+
+        Encoding(Charset charset) {
+            this.charset = charset;
+        }
+
+        public String label() {
+            return charset.name();
+        }
+
+        public Charset charset() {
+            return charset;
+        }
+    }
+
+    public enum LineEnding {
+        CRLF("\r\n"), LF("\n");
+
+        private final String text;
+
+        LineEnding(String text) {
+            this.text = text;
+        }
+
+        public String text() {
+            return text;
+        }
     }
 
     public enum WhenEmpty {
@@ -137,7 +208,9 @@ public record ReportDefinition(String reportId, String owner, String datasource,
 
     public enum OutputType {
         /** Fills an Excel template. */
-        TEMPLATE
+        EXCEL,
+        /** Fills a CSV template, a text file with the same placeholders. */
+        CSV
     }
 
     /** Java patterns for dates inside text. */

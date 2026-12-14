@@ -252,25 +252,42 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["template", "fileName"],
+      "if": { "properties": { "type": { "const": "CSV" } }, "required": ["type"] },
+      "then": {
+        "properties": {
+          "fileName": { "pattern": "\\.csv$" },
+          "maxRows": { "maximum": 1000000 }
+        }
+      },
+      "else": {
+        "properties": {
+          "fileName": { "pattern": "\\.xlsx$" }
+        },
+        "not": { "required": ["csv"] }
+      },
       "properties": {
         "type": {
-          "description": "The kind of file. Can be left out: TEMPLATE, which fills an Excel template, is the only one so far.",
-          "enum": ["TEMPLATE"],
-          "default": "TEMPLATE"
+          "description": "The kind of file. EXCEL fills an Excel template (used if left out). CSV fills a CSV template, a text file with the same placeholders.",
+          "enum": ["EXCEL", "CSV"],
+          "default": "EXCEL",
+          "x-intellij-enum-metadata": {
+            "EXCEL": { "description": "fills an Excel template, .xlsx" },
+            "CSV": { "description": "fills a CSV template, a text file" }
+          }
         },
         "template": {
-          "description": "Excel template, relative to this YAML file: sales.xlsx next to it, or ../templates/sales.xlsx in a folder beside it. It must stay in the vertical's folder, or for a shared report in the definitions folder.",
+          "description": "The template, relative to this YAML file: sales.xlsx next to it, or ../templates/sales.csv.tmpl in a folder beside it. It must stay in the vertical's folder, or for a shared report in the definitions folder.",
           "type": "string",
           "pattern": "\\S"
         },
         "fileName": {
-          "description": "Name of the file, ending with .xlsx. {NAME} inserts a parameter, {REPORT_MONTH:00} adds leading zeros, and {RUN_TIMESTAMP:yyyyMMdd} formats a date.",
+          "description": "Name of the file, ending with .xlsx, or .csv for type CSV. {NAME} inserts a parameter, {REPORT_MONTH:00} adds leading zeros, and {RUN_TIMESTAMP:yyyyMMdd} formats a date.",
           "type": "string",
-          "pattern": "^[^/\\x5C]+\\.xlsx$",
+          "pattern": "^[^/\\x5C]+\\.(xlsx|csv)$",
           "examples": ["sales_{REPORT_YEAR}Q{REPORT_QUARTER}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx"]
         },
         "maxRows": {
-          "description": "The most rows all datasets may have together. With more, the run fails. 20000 if left out.",
+          "description": "The most rows all datasets may have together. With more, the run fails. 20000 if left out; at most 1048576 for Excel and 1000000 for CSV.",
           "type": "integer",
           "minimum": 1,
           "maximum": 1048576,
@@ -294,6 +311,38 @@
             "date": { "description": "yyyy-MM-dd if left out.", "type": "string" },
             "dateTime": { "description": "yyyy-MM-dd HH:mm:ss if left out.", "type": "string" },
             "time": { "description": "HH:mm:ss if left out.", "type": "string" }
+          }
+        },
+        "csv": {
+          "description": "How the CSV file is written; only for type CSV. Each key can be left out.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "delimiter": {
+              "description": "Between the fields: , (used if left out), ; | or TAB.",
+              "enum": [",", ";", "|", "TAB"],
+              "default": ","
+            },
+            "encoding": {
+              "description": "UTF-8 (used if left out) or windows-1252. A value that windows-1252 can't hold fails the run.",
+              "enum": ["UTF-8", "windows-1252"],
+              "default": "UTF-8"
+            },
+            "bom": {
+              "description": "Write a UTF-8 byte-order mark first, so that Excel reads accents correctly. Only for UTF-8. false if left out.",
+              "type": "boolean",
+              "default": false
+            },
+            "lineEnding": {
+              "description": "CRLF (used if left out, as RFC 4180 says) or LF.",
+              "enum": ["CRLF", "LF"],
+              "default": "CRLF"
+            },
+            "protectFormulas": {
+              "description": "Put ' before a text value starting with = + - @, so that a spreadsheet does not run it as a formula. Numbers are never changed. true if left out.",
+              "type": "boolean",
+              "default": true
+            }
           }
         }
       }

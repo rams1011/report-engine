@@ -54,8 +54,8 @@ final class DatabaseStores {
                             ReportDefinition.Shape.ROWS), reportId);
             return database().query("SELECT * FROM report WHERE id = ?",
                     (row, i) -> new ReportDefinition(row.getString("id"), row.getString("owner"), row.getString("datasource"), TestSettings.DATABASE,
-                            parameters, datasets, new Output(ReportDefinition.OutputType.TEMPLATE, row.getString("template"),
-                            row.getString("file_name"), Output.DEFAULT_MAX_ROWS, ReportDefinition.WhenEmpty.PRODUCE, ReportDefinition.TextFormats.DEFAULT),
+                            parameters, datasets, new Output(ReportDefinition.OutputType.EXCEL, row.getString("template"),
+                            row.getString("file_name"), Output.DEFAULT_MAX_ROWS, ReportDefinition.WhenEmpty.PRODUCE, ReportDefinition.TextFormats.DEFAULT, null),
                             new ReportDefinition.Destination(row.getString("destination"), null)), reportId)
                     .stream().findFirst().orElseThrow(() -> ReportException.invalid("There is no report " + reportId));
         }

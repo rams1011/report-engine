@@ -2,7 +2,7 @@ package com.tx.report;
 
 import ch.qos.logback.classic.LoggerContext;
 import com.tx.report.run.ExitCode;
-import com.tx.excel.template.ExcelTemplateEngine;
+import com.tx.template.excel.ExcelTemplateEngine;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -80,7 +80,7 @@ abstract class EngineFixture {
             datasets:
               sales: { query: ../sql/sales.sql }
             output:
-              type: TEMPLATE
+              type: EXCEL
               template: ../templates/sales.xlsx
               fileName: "sales_{REPORT_YEAR}Q{REPORT_QUARTER}.xlsx"
               textFormats: { date: MM/dd/yyyy }

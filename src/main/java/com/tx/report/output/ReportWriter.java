@@ -5,6 +5,7 @@ import com.tx.report.run.ReportException;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -16,6 +17,21 @@ public interface ReportWriter {
     static ReportWriter of(List<ReportWriter> writers, ReportDefinition.OutputType type) {
         return writers.stream().filter(writer -> writer.type() == type).findFirst()
                 .orElseThrow(() -> ReportException.invalid("Output type " + type + " is not supported"));
+    }
+
+    /**
+     * The data a template is filled from: each parameter by name, each dataset by name as its rows, or as its one row
+     * (or {@code null}) for shape {@code row}.
+     */
+    static Map<String, Object> templateData(ReportDefinition report, Map<String, Object> parameters,
+                                            Map<String, List<Map<String, Object>>> datasets) {
+        Map<String, Object> data = new LinkedHashMap<>(parameters);
+        for (ReportDefinition.Dataset dataset : report.datasets()) {
+            List<Map<String, Object>> rows = datasets.getOrDefault(dataset.name(), List.of());
+            boolean single = dataset.shape() == ReportDefinition.Shape.ROW;
+            data.put(dataset.name(), !single ? rows : rows.isEmpty() ? null : rows.get(0));
+        }
+        return data;
     }
 
     /**

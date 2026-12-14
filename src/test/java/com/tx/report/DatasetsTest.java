@@ -43,7 +43,7 @@ public class DatasetsTest extends EngineFixture {
               sales:  { query: ../sql/sales.sql }
               fees:   { query: ../sql/fees.sql, datasource: FEES_DB }
             output:
-              type: TEMPLATE
+              type: EXCEL
               template: ../templates/sales.xlsx
               fileName: many.xlsx
             destination: { target: SALES_REPORTS }
@@ -125,7 +125,7 @@ public class DatasetsTest extends EngineFixture {
             "FAIL, REPORT_FAILURE, 0, output.whenEmpty is FAIL"})
     void theDefinitionDecidesWhatHappensWithoutData(String whenEmpty, ExitCode exitCode, int files, String message,
                                                     CapturedOutput console) throws Exception {
-        writeReport(MANY, REPORT.replace("type: TEMPLATE", "type: TEMPLATE\n  whenEmpty: " + whenEmpty));
+        writeReport(MANY, REPORT.replace("type: EXCEL", "type: EXCEL\n  whenEmpty: " + whenEmpty));
         execute("DELETE FROM sale");
         assertExit(SUCCESS, run(RUN), "there are still fees");
         Files.delete(home.resolve(OUTPUT).resolve(MANY_FILE));
@@ -169,7 +169,7 @@ public class DatasetsTest extends EngineFixture {
     }
 
     private void maxRows(int rows) throws Exception {
-        writeReport(MANY, REPORT.replace("type: TEMPLATE", "type: TEMPLATE\n  maxRows: " + rows));
+        writeReport(MANY, REPORT.replace("type: EXCEL", "type: EXCEL\n  maxRows: " + rows));
     }
 
     private void fees(String sql) throws SQLException {

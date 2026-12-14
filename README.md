@@ -6,7 +6,7 @@ One command-line application produces every report. A report needs no Java code,
 |---|---|
 | `reports\QSALL7.yaml` | the **definition**: parameters, queries, output and destination |
 | `sql\all7-dwp.sql`, `sql\all7-surcharge.sql` | the **queries**: one SQL `SELECT` each |
-| `templates\quicksolver-all7-ytd.xlsx` | the **Excel template**: your layout, with `{{placeholders}}` where the data goes |
+| `templates\quicksolver-all7-ytd.xlsx` | the **Excel template**: your layout, with `{{placeholders}}` where the data goes; or a **CSV template** for a CSV file ([Section 8.6](#86-csv-files)) |
 
 These folders are the usual layout, not a rule: the files can be in any folders, and the definition names its SQL and template relative to itself ([Section 10](#10-folders-and-verticals)).
 
@@ -20,7 +20,7 @@ run-report.bat --REPORT_ID=QSALL7 --REPORT_YEAR=2026 --REPORT_MONTH=10
 
 This handbook explains how to onboard a report, from an empty folder to a Control-M job. It starts with a step-by-step guide and a complete example, then describes every feature, and ends with recipes and troubleshooting.
 
-**Status: milestone 3.** Not available yet: delivery to several places, SFTP, CSV files, encrypted passwords and audit events. See [What isn't possible yet](#17-what-isnt-possible-yet).
+**Status: milestone 3.** Not available yet: delivery to several places, SFTP, encrypted passwords and audit events. See [What isn't possible yet](#17-what-isnt-possible-yet).
 
 ## Contents
 
@@ -31,7 +31,7 @@ This handbook explains how to onboard a report, from an empty folder to a Contro
 5. [The report definition](#5-the-report-definition)
 6. [Parameters](#6-parameters)
 7. [Queries](#7-queries)
-8. [The Excel template](#8-the-excel-template)
+8. [The Excel template](#8-the-excel-template), and [CSV files](#86-csv-files)
 9. [File name and destination](#9-file-name-and-destination)
 10. [Folders and verticals](#10-folders-and-verticals)
 11. [Environments](#11-environments)
@@ -69,7 +69,7 @@ Each run writes one JSON log file, and ends with an exit code for Control-M:
 
 You need Java 17 or later, Maven, and IntelliJ IDEA (Community is enough).
 
-1. Install the template engine once: `mvn install` in the `excel-template-engine` project.
+1. Install the template engine (`com.tx.template:template-engine`, which fills Excel and CSV templates) once: `mvn install` in its project, `..\excel-template-engine`.
 2. Build with the sample reports: `mvn -Pdemo package`. The `demo` profile adds the H2 database that replaces SQL Server on your PC.
 3. In IntelliJ, open this project, tick the Maven profile **`demo`** in the Maven tool window, and reload Maven.
 
@@ -273,12 +273,13 @@ For a month without surcharges, row 14's message is shown instead of the surchar
 
 | Key | Required | Default | Meaning |
 |---|---|---|---|
-| `template` | yes | | Excel template, relative to the definition, such as `../templates/quicksolver-all7-ytd.xlsx` |
-| `fileName` | yes | | the file's name, ending with `.xlsx`, with parameters such as `{REPORT_YEAR}` |
-| `type` | | `TEMPLATE` | the kind of file; `TEMPLATE` is the only one so far |
-| `maxRows` | | `20000` | the most rows all datasets may have together, at most 1,048,576 |
+| `template` | yes | | the template, relative to the definition, such as `../templates/quicksolver-all7-ytd.xlsx` |
+| `fileName` | yes | | the file's name, ending with `.xlsx` (`.csv` for a CSV file), with parameters such as `{REPORT_YEAR}` |
+| `type` | | `EXCEL` | the kind of file: `EXCEL` fills an Excel template, `CSV` a CSV template ([Section 8.6](#86-csv-files)) |
+| `maxRows` | | `20000` | the most rows all datasets may have together, at most 1,048,576 (1,000,000 for CSV) |
 | `whenEmpty` | | `PRODUCE` | if no dataset has rows: `PRODUCE`, `SKIP` or `FAIL` |
 | `textFormats` | | ISO formats | how dates look inside text ([Section 8](#8-the-excel-template)) |
+| `csv` | | | only for `type: CSV`: delimiter, encoding and more ([Section 8.6](#86-csv-files)) |
 
 **`destination`**
 
@@ -519,7 +520,7 @@ database:
 
 ## 8. The Excel template
 
-Design the report in Excel: fonts, borders, number formats, formulas, several sheets, print settings. Then type placeholders where the data goes. Every sheet is filled. The full guide is the [excel-template-engine README](../excel-template-engine/README.md); this section covers what you need for reports.
+Design the report in Excel: fonts, borders, number formats, formulas, several sheets, print settings. Then type placeholders where the data goes. Every sheet is filled. The full guide is the [template engine README](../excel-template-engine/README.md); this section covers what you need for reports.
 
 ### 8.1 What the template can use
 
@@ -582,6 +583,64 @@ output:
 
 Data validation, pictures, charts, Excel tables (Insert > Table) and page breaks stay where they are when rows are added. Place them above the repeating rows or on another sheet. Merged cells, conditional formatting and comments do move.
 
+### 8.6 CSV files
+
+For a CSV file, set `type: CSV` and write the template as a text file, such as `templates\quicksolver-all7-ytd.csv.tmpl`. It looks like the file it produces, with the same placeholders as an Excel template ([Section 8.2](#82-syntax)), a line in the place of a row. The template engine fills it; its README has the full guide to [CSV templates](../excel-template-engine/README.md#7-csv-templates).
+
+```
+H,QUICKSOLVER_ALL7,{{YTD_START:yyyyMMdd}},{{YTD_END:yyyyMMdd}}
+Record,Company,Written premium,DIA rate
+{{#each dwp}}
+D,{{COMPANY_CD}},{{WRITTEN_PREMIUM:0.00}},{{DIA_RATE}}
+{{/each}}
+T,{{totals.COMPANIES}},{{totals.WRITTEN_PREMIUM:0.00}},
+```
+
+```
+H,QUICKSOLVER_ALL7,20260101,20261031
+Record,Company,Written premium,DIA rate
+D,01,276528.00,2.36
+D,02,280647.00,2.38
+T,2,557175.00,
+```
+
+| In the template | Meaning |
+|---|---|
+| `{{REPORT_YEAR}}` | a parameter, anywhere |
+| `{{#each dwp}}` ... `{{/each}}` | each on a line of its own; the lines between them are written once per row, and `{{COMPANY_CD}}` there is the row's column |
+| `D,{{dwp.COMPANY_CD}},{{dwp.DIA_RATE}}` | outside a block: the line is written once per row of `dwp`, and not at all when it has none |
+| `{{totals.COMPANIES}}` | a column of a `shape: row` dataset, anywhere |
+| `{{WRITTEN_PREMIUM:0.00}}` | with a format: `0.00` or `#,##0.00` for numbers, a Java pattern such as `MM/dd/yyyy` for dates |
+| `{{#if x}}`, `{{#unless x}}` | as in Excel: `{{#unless dwp}}` ... `{{/unless}}` writes a line such as `No data` when `dwp` has no rows |
+| any other text | written as it is: headings, a trailer, blank lines |
+
+**Rules**
+
+- A placeholder is a **whole field**, without other text or quotes around it. The engine quotes a value when it holds the delimiter, a quote or a line break, and doubles its quotes (RFC 4180), so a value can never shift the columns. Text that you write yourself is copied as it is: quote it if it holds the delimiter, such as `"Premium, USD"`.
+- A number is never written in scientific notation. A date without a format uses `textFormats`. `NULL` is an empty field. A parameter with several values gives them joined with `,`, in one quoted field.
+- A name that is not a parameter, a dataset or, at run time, a column stops the run, never just an empty field. Mistakes in the template's form, and names that are neither a parameter nor a dataset, are found before any query runs, with their line number (exit code 3). A column is only known when its query has run: a missing one gives exit code 2.
+- **Formulas:** a text value starting with `=`, `+`, `-` or `@` gets a `'` first, so that Excel does not run it when someone opens the file. Numbers are never changed. Turn this off with `protectFormulas: false` for a file that goes to another system rather than to a person.
+
+**Settings**, all optional:
+
+```yaml
+output:
+  type: CSV
+  template: ../templates/quicksolver-all7-ytd.csv.tmpl
+  fileName: "quicksolver_all7_ytd_{REPORT_YEAR}{REPORT_MONTH:00}.csv"
+  csv: { delimiter: ",", encoding: UTF-8, bom: false, lineEnding: CRLF, protectFormulas: true }
+```
+
+| Key | Default | Choices |
+|---|---|---|
+| `delimiter` | `,` | `,` `;` `\|` or `TAB` |
+| `encoding` | `UTF-8` | `UTF-8` or `windows-1252`; a value that windows-1252 can't hold stops the run with exit code 2 |
+| `bom` | `false` | `true` writes a UTF-8 byte-order mark first, so that Excel shows accents correctly; only for UTF-8 |
+| `lineEnding` | `CRLF` | `CRLF` or `LF` |
+| `protectFormulas` | `true` | `false` writes text values exactly as they are |
+
+All rows are read before the file is written, as for Excel: `maxRows` can be up to 1,000,000, and a large file needs more memory in `REPORT_JAVA_OPTS`. The demo report `QUICKSOLVER_ALL7_CSV` is a complete example.
+
 ---
 
 ## 9. File name and destination
@@ -599,7 +658,7 @@ destination: { target: FINANCE_REPORTS, path: "all7/{REPORT_YEAR}" }
 | `{RUN_TIMESTAMP:yyyyMMdd}` | a date with a Java pattern; a date-time is `yyyyMMddHHmmss` without one |
 | `{REPORT_ID}` | the report ID |
 
-- `fileName` ends with `.xlsx` and has no folders. Sensitive parameters and parameters with several values can't be used; for a list, derive a text with `join(STATES, '-')`.
+- `fileName` ends with `.xlsx`, or `.csv` for a CSV file, and has no folders. Sensitive parameters and parameters with several values can't be used; for a list, derive a text with `join(STATES, '-')`.
 - `target` names a destination folder in the environment's settings. Each report can have its own.
 - `path` adds folders below it. Missing folders are created. A path can't leave its destination: `..` is refused.
 - A value that can't be part of a Windows name, such as one containing `\`, `/` or `:`, stops the run with exit code 3, and so does a parameter without a value.
@@ -777,7 +836,11 @@ report-engine\
 
 ## 14. Logs
 
-Each run writes one file in `logs`, such as `QSALL7_20261102-071500_9f2c1a7b.json`, with one JSON object per line in Elastic's format. The console shows the same lines as text.
+Each run writes one file in `logs`, such as `QSALL7_20261102-071500_9f2c1a7b.json`, with one JSON object per line in Elastic's format. The console shows the same lines as text, each with the run's IDs in brackets (the fields in the table below):
+
+```text
+2026-11-02 07:15:01 INFO  [trace.id=9f2c1a7b..., span.id=4f1c9a0e2b7d6c35, report.step=query dwp, report.id=QSALL7, controlm.order_id=0A1B2] Dataset dwp: 1204 rows in 0.8 s
+```
 
 A run's log shows:
 
@@ -793,9 +856,9 @@ Report data isn't logged, and `sensitive` values are hidden. Only the JSON file 
 |---|---|
 | `service.environment` | the environment |
 | `report.id` | the report |
-| `trace.id` | this run; also shown on the console and in error messages |
+| `trace.id` | this run; also in error messages |
 | `span.id`, `report.step` | the step, such as `query surcharge` |
-| `controlm.order_id` | the Control-M order, if passed |
+| `controlm.order_id` | the Control-M order, if passed; letters, digits, `_` and `-` only |
 
 ---
 
@@ -879,8 +942,7 @@ For any failed run, find its `trace.id` in the console or Control-M output, and 
 
 | Not possible | Instead, today |
 |---|---|
-| CSV files, delivery to several places, SFTP | planned for later milestones |
-| passwords for databases | integrated security |
+| delivery to several places, SFTP | planned for later milestones |
 | your own Java code on the rows | SQL for the data, the template for its presentation |
 | a lookup that gives a list for `IN (...)` | a join in SQL, or `multiple` on an `input` |
 | joining rows from two databases in the engine | join in SQL on the same instance, or a linked server |
@@ -901,7 +963,9 @@ For any failed run, find its `trace.id` in the console or Control-M output, and 
 | `ReportDefinitionStore` | YAML files | `report.definition-store`, default `yaml` |
 | `ResourceStore` (SQL and templates) | files | `report.resource-store`, default `files` |
 | `DataSourceProvider` | the environment's settings | |
-| `ReportWriter` | Excel template | `output.type` in the definition |
+| `ReportWriter` | Excel template, CSV template, both filled by the template engine | `output.type` in the definition |
 | `LookupQuery` | a query on a database | |
 
 `DatabaseStores` in the tests shows both stores working from database tables.
+
+**The template engine** (`com.tx.template:template-engine`) knows templates and data; this project knows reports. A writer builds the data (`ReportWriter.templateData`), maps the definition's settings to the engine's options, and maps the engine's errors to exit codes: `TemplateSyntaxException` gives 3, any other `TemplateException` gives 2. `CsvTemplateNames` checks a CSV template's names against the definition before any query runs.

@@ -7,6 +7,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.system.CapturedOutput;
 
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static com.tx.report.run.ExitCode.SUCCESS;
 import static com.tx.report.run.ExitCode.REPORT_FAILURE;
@@ -16,6 +18,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What someone can see about a run afterwards, on the console and in Elastic. */
 class RunDetailsLogTest extends EngineFixture {
+
+    /** A console line: time, level, the IDs in brackets, then the message. */
+    private static final String LOG_LINE = "\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} [A-Z]+ +\\[.*] .*";
+    private static final String ORDER_ID = "0A1B2";
 
     private static final String SECRET = "S3CRET";
 
@@ -83,6 +89,29 @@ class RunDetailsLogTest extends EngineFixture {
     void aValueCannotForgeALogLine(CapturedOutput console) {
         runSales("--ITEMS=Mouse\n2026-01-01 00:00:00 INFO  forged");
         assertFalse(console.getOut().lines().anyMatch(line -> line.startsWith("2026-01-01 00:00:00")), console.getOut());
+    }
+
+    @Test
+    void anOrderIdCannotForgeALogLine(CapturedOutput console) {
+        assertExit(INVALID, runSales(ITEMS, "--CONTROLM_ORDER_ID=0A1B2\n2026-01-01 00:00:00 INFO  forged"));
+        assertOut(console, "CONTROLM_ORDER_ID may only contain letters, digits, _ and -");
+        assertFalse(console.getOut().lines().anyMatch(line -> line.startsWith("2026-01-01 00:00:00")), console.getOut());
+    }
+
+    @Test
+    void theConsoleShowsTheRunsIdsOnEveryLine(CapturedOutput console) {
+        assertExit(SUCCESS, runSales(ITEMS, "--CONTROLM_ORDER_ID=" + ORDER_ID));
+        List<String> lines = console.getOut().lines().filter(line -> line.matches(LOG_LINE)).toList();
+        assertFalse(lines.isEmpty(), console.getOut());
+        Matcher trace = Pattern.compile("trace ID (" + TRACE_ID + ")").matcher(console.getOut());
+        assertTrue(trace.find(), console.getOut());
+        for (String line : lines) {
+            for (String id : List.of("report.id=" + SALES_QTR, "controlm.order_id=" + ORDER_ID, "trace.id=" + trace.group(1))) {
+                assertTrue(line.contains(id), id + " is missing in: " + line);
+            }
+            assertTrue(line.matches(".*span\\.id=[0-9a-f]{16}.*"), line);
+        }
+        assertTrue(lines.stream().anyMatch(line -> line.contains("report.step=query sales")), console.getOut());
     }
 
     private void assertSecretIsHidden(CapturedOutput console) throws Exception {

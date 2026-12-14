@@ -69,7 +69,7 @@ class ReportDefinitionSchemaTest {
               totals: { query: ../sql/totals.sql, shape: row }
               sales:  { query: ../sql/sales.sql, datasource: OTHER_DB, shape: rows }
             output:
-              type: TEMPLATE
+              type: EXCEL
               template: ../templates/sales.xlsx
               fileName: "sales_{YEAR}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx"
               maxRows: 5000
@@ -98,10 +98,48 @@ class ReportDefinitionSchemaTest {
 
     @Test
     void theOutputTypeCanBeLeftOut() throws Exception {
-        String definition = DEFINITION.replace("  type: TEMPLATE\n", "");
+        String definition = DEFINITION.replace("  type: EXCEL\n", "");
         assertNotEquals(DEFINITION, definition);
         assertEquals(List.of(), schema.validate(definition, InputFormat.YAML));
-        assertEquals(ReportDefinition.OutputType.TEMPLATE, engineCheck(definition).output().type());
+        assertEquals(ReportDefinition.OutputType.EXCEL, engineCheck(definition).output().type());
+    }
+
+    /** The same definition as a CSV file. */
+    private static final String CSV_DEFINITION = DEFINITION.replace("""
+              type: EXCEL
+              template: ../templates/sales.xlsx
+              fileName: "sales_{YEAR}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx"
+            """, """
+              type: CSV
+              template: ../templates/sales.csv.tmpl
+              fileName: "sales_{YEAR}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.csv"
+              csv: { delimiter: TAB, encoding: windows-1252, bom: false, lineEnding: LF, protectFormulas: false }
+            """);
+
+    @Test
+    void bothAcceptACsvDefinition() throws Exception {
+        assertNotEquals(DEFINITION, CSV_DEFINITION);
+        assertEquals(List.of(), schema.validate(CSV_DEFINITION, InputFormat.YAML));
+        ReportDefinition.Csv csv = engineCheck(CSV_DEFINITION).output().csv();
+        assertEquals(new ReportDefinition.Csv(ReportDefinition.Delimiter.TAB, ReportDefinition.Encoding.WINDOWS_1252, false,
+                ReportDefinition.LineEnding.LF, false), csv);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "yyyyMMddHHmmss}.csv               | yyyyMMddHHmmss}.xlsx",
+            "maxRows: 5000                     | maxRows: 1000001",
+            "delimiter: TAB                    | delimiter: TABS",
+            "encoding: windows-1252            | encoding: latin1",
+            "lineEnding: LF                    | lineEnding: CR",
+            "bom: false                        | bom: maybe",
+            "protectFormulas: false            | protectFormula: false",
+            "type: CSV                         | type: EXCEL"})
+    void bothRefuseTheSameCsvMistakes(String correct, String mistake) {
+        String definition = CSV_DEFINITION.replace(correct, mistake);
+        assertNotEquals(CSV_DEFINITION, definition, "the mistake is not in the definition");
+        assertFalse(schema.validate(definition, InputFormat.YAML).isEmpty(), "the schema accepts it");
+        assertThrows(ReportException.class, () -> engineCheck(definition), "the engine accepts it");
     }
 
     @ParameterizedTest
@@ -135,7 +173,8 @@ class ReportDefinitionSchemaTest {
             "'min: 2000'                       | 'min: 2000, pattern: \"[0-9]+\"'",
             "shape: rows                       | shape: list",
             "'query: ../sql/totals.sql, '         | ''",
-            "type: TEMPLATE                    | type: CSV",
+            "type: EXCEL                       | type: CSV",
+            "type: EXCEL                       | type: PDF",
             "yyyyMMddHHmmss}.xlsx              | yyyyMMddHHmmss}.xls",
             "fileName: \"sales                 | fileName: \"a/sales",
             "maxRows: 5000                     | maxRows: 2000000",
@@ -160,6 +199,7 @@ class ReportDefinitionSchemaTest {
         assertKeys(YamlReportDefinitionStore.Dataset.class, "/definitions/dataset/properties");
         assertKeys(YamlReportDefinitionStore.Output.class, "/definitions/output/properties");
         assertKeys(YamlReportDefinitionStore.TextFormats.class, "/definitions/output/properties/textFormats/properties");
+        assertKeys(YamlReportDefinitionStore.Csv.class, "/definitions/output/properties/csv/properties");
         assertKeys(YamlReportDefinitionStore.Destination.class, "/definitions/destination/properties");
     }
 
@@ -170,6 +210,9 @@ class ReportDefinitionSchemaTest {
         assertChoices(ReportDefinition.Shape.values(), ReportDefinition.Shape::label, "/definitions/dataset/properties/shape");
         assertChoices(ReportDefinition.OutputType.values(), Enum::name, "/definitions/output/properties/type");
         assertChoices(ReportDefinition.WhenEmpty.values(), Enum::name, "/definitions/output/properties/whenEmpty");
+        assertChoices(ReportDefinition.Delimiter.values(), ReportDefinition.Delimiter::label, "/definitions/output/properties/csv/properties/delimiter");
+        assertChoices(ReportDefinition.Encoding.values(), ReportDefinition.Encoding::label, "/definitions/output/properties/csv/properties/encoding");
+        assertChoices(ReportDefinition.LineEnding.values(), Enum::name, "/definitions/output/properties/csv/properties/lineEnding");
         assertEquals(CommandLine.RESERVED, strings(json.at("/definitions/name/not/enum")));
         assertEquals(ReportDefinition.Output.DEFAULT_MAX_ROWS, json.at("/definitions/output/properties/maxRows/default").intValue());
     }
