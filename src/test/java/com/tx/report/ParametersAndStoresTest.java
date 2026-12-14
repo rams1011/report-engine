@@ -26,7 +26,8 @@ class ParametersAndStoresTest extends EngineFixture {
             formatVersion: 1
             reportId: SALES_OPEN
             owner: finance
-            datasource: SALES_DB
+            database:
+              datasource: SALES_DB
             parameters:
               - { name: ITEMS,        type: String,    source: input, required: true, multiple: true }
               - { name: REGION,       type: String,    source: environment }

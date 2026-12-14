@@ -61,11 +61,15 @@ abstract class EngineFixture {
     private static final String TEMPLATE = "definitions/templates/sales.xlsx";
     private static final String YAML = ".yaml";
 
+    /** The data source line of the definitions; a test adds database settings below it. */
+    static final String DATASOURCE = "  datasource: " + SALES_DB + "\n";
+
     static final String DEFINITION = """
             formatVersion: 1
             reportId: SALES_QTR
             owner: finance
-            datasource: SALES_DB
+            database:
+              datasource: SALES_DB
             parameters:
               - { name: REPORT_YEAR,    type: Integer,       source: input, required: true, min: 2000, max: 2100 }
               - { name: REPORT_QUARTER, type: Integer,       source: input, required: true, min: 1, max: 4 }

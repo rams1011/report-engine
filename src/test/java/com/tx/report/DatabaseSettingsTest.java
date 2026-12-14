@@ -38,7 +38,7 @@ class DatabaseSettingsTest extends EngineFixture {
     @Test
     void aReportOverridesTheEnvironment(CapturedOutput console) throws Exception {
         appendSettings(environmentQueryTimeout());
-        writeReport(SALES_QTR, withDatabase("{ queryTimeoutSeconds: " + REPORT_QUERY_SECONDS + " }"));
+        writeReport(SALES_QTR, withDatabase("queryTimeoutSeconds: " + REPORT_QUERY_SECONDS));
         assertExit(SUCCESS, runSales(), console.getAll());
         assertOut(console, queryTimeout(REPORT_QUERY_SECONDS));
     }
@@ -46,7 +46,7 @@ class DatabaseSettingsTest extends EngineFixture {
     @ParameterizedTest
     @ValueSource(strings = {"connectionTimeoutSeconds", "queryTimeoutSeconds", "checkTimeoutSeconds"})
     void aReportTimeoutMustBeAtLeastOneSecond(String key, CapturedOutput console) throws Exception {
-        writeReport(SALES_QTR, withDatabase("{ " + key + ": 0 }"));
+        writeReport(SALES_QTR, withDatabase(key + ": 0"));
         assertExit(INVALID, runSales(), console.getAll());
         assertConsole(console, "database." + key + " must be at least 1");
         assertNoReport();
@@ -71,8 +71,9 @@ class DatabaseSettingsTest extends EngineFixture {
         assertEquals(DEFAULTS, DEFAULTS.overriddenBy(DatabaseSettings.NONE));
     }
 
-    private static String withDatabase(String block) {
-        return DEFINITION.replace("datasets:", "database: " + block + "\ndatasets:");
+    /** The fixture's report with one more line in its database block. */
+    private static String withDatabase(String line) {
+        return DEFINITION.replace(DATASOURCE, DATASOURCE + "  " + line + "\n");
     }
 
     private static String environmentQueryTimeout() {

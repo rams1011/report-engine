@@ -36,7 +36,8 @@ public class DatasetsTest extends EngineFixture {
             formatVersion: 1
             reportId: MANY
             owner: finance
-            datasource: SALES_DB
+            database:
+              datasource: SALES_DB
             datasets:
               totals: { query: ../sql/totals.sql, shape: row }
               sales:  { query: ../sql/sales.sql }
@@ -142,11 +143,10 @@ public class DatasetsTest extends EngineFixture {
         execute("CREATE ALIAS sell FOR \"com.tx.report.DatasetsTest.sell\"");
         writeSql("sell.sql", "SELECT sell() AS SOLD");
         writeReport(MANY, REPORT.replace("datasets:", """
-                database: { snapshot: %s }
                 parameters:
                   - { name: FIRST, type: Integer, source: lookup, query: ../sql/first.sql }
                 datasets:
-                  change: { query: ../sql/sell.sql, shape: row }""".formatted(snapshot)));
+                  change: { query: ../sql/sell.sql, shape: row }""").replace(DATASOURCE, DATASOURCE + "  snapshot: " + snapshot + "\n"));
         writeSql("first.sql", "SELECT COUNT(*) FROM sale");
         template(new String[][] {{"{{FIRST}} then {{totals.N}}"}});
 
@@ -156,7 +156,7 @@ public class DatasetsTest extends EngineFixture {
 
     @Test
     void anUnreachableDatabaseIsTemporaryWithASnapshotToo() throws Exception {
-        writeReport(MANY, REPORT.replace("datasets:", "database: { snapshot: true }\ndatasets:"));
+        writeReport(MANY, REPORT.replace(DATASOURCE, DATASOURCE + "  snapshot: true\n"));
         settings(UNREACHABLE_DATABASE);
         assertExit(TEMPORARY_FAILURE, run(RUN));
     }

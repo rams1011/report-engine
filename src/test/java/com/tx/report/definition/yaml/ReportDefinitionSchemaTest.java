@@ -49,8 +49,8 @@ class ReportDefinitionSchemaTest {
             formatVersion: 1
             reportId: FULL
             owner: finance
-            datasource: SALES_DB
             database:
+              datasource: SALES_DB
               connectionTimeoutSeconds: 20
               queryTimeoutSeconds: 60
               checkTimeoutSeconds: 30

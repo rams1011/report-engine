@@ -229,7 +229,8 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
             if (!problems.isEmpty()) {
                 throw ReportException.invalid(file + " has problems", problems);
             }
-            return new ReportDefinition(report.reportId, report.owner, report.datasource,
+            return new ReportDefinition(report.reportId, report.owner,
+                    report.database == null ? null : report.database.datasource,
                     database.overriddenBy(report.database == null ? DatabaseSettings.NONE : report.database.settings()),
                     List.copyOf(parameters), List.copyOf(datasets), output,
                     report.destination == null ? null
@@ -258,13 +259,13 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
 
     // The shape of the file: the names here are the keys people write.
 
-    record Report(Integer formatVersion, String reportId, String owner, String datasource, Database database,
+    record Report(Integer formatVersion, String reportId, String owner, Database database,
                   List<Parameter> parameters, LinkedHashMap<String, Dataset> datasets, Output output,
                   Destination destination) {
     }
 
-    /** Each one left out keeps the environment's setting. */
-    record Database(Integer connectionTimeoutSeconds, Integer queryTimeoutSeconds, Integer checkTimeoutSeconds,
+    /** The report's database, and its settings: each one left out keeps the environment's setting. */
+    record Database(String datasource, Integer connectionTimeoutSeconds, Integer queryTimeoutSeconds, Integer checkTimeoutSeconds,
                     Boolean snapshot) {
 
         DatabaseSettings settings() {

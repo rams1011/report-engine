@@ -5,7 +5,7 @@
   "description": "One report of the report engine: <REPORT_ID>.yaml in any folder below definitions, such as definitions/reports, definitions/<vertical>/reports or definitions/<vertical>/<REPORT_ID>",
   "type": "object",
   "additionalProperties": false,
-  "required": ["formatVersion", "reportId", "owner", "datasource", "datasets", "output", "destination"],
+  "required": ["formatVersion", "reportId", "owner", "database", "datasets", "output", "destination"],
   "properties": {
     "formatVersion": {
       "description": "Version of this file format. Always 1.",
@@ -21,16 +21,17 @@
       "type": "string",
       "pattern": "\\S"
     },
-    "datasource": {
-      "description": "The database for all queries that don't name their own. A name from report.datasources in the environment's settings, such as POLICY_DB.",
-      "type": "string",
-      "pattern": "\\S"
-    },
     "database": {
-      "description": "How this report uses its databases. Each key left out keeps the environment's report.database setting.",
+      "description": "The database the report reads, and how it uses its databases. Each setting left out keeps the environment's report.database setting.",
       "type": "object",
       "additionalProperties": false,
+      "required": ["datasource"],
       "properties": {
+        "datasource": {
+          "description": "The database for all queries that don't name their own. A name from report.datasources in the environment's settings, such as POLICY_DB.",
+          "type": "string",
+          "pattern": "\\S"
+        },
         "connectionTimeoutSeconds": {
           "description": "The longest wait for a connection; after that the run fails with exit code 1. Environment default: report.database.connection-timeout (15s).",
           "type": "integer",

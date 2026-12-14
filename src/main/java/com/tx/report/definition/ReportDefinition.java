@@ -15,7 +15,7 @@ import java.util.Set;
 /**
  * Everything the engine knows about a report, whatever store it came from.
  *
- * @param datasource logical name of the database, resolved by each server's settings
+ * @param datasource logical name of the database, resolved by each server's settings ({@code database.datasource})
  * @param database   how the report uses its databases: the environment's {@code report.database} settings, with
  *                   those that the report's own {@code database:} block sets in their place
  * @param parameters in the order they are resolved

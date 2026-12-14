@@ -62,7 +62,7 @@ public class DefinitionValidator {
             problems.add("owner is missing");
         }
         if (isBlank(report.datasource())) {
-            problems.add("datasource is missing");
+            problems.add(DATABASE + "datasource is missing");
         }
         // The environment's own settings were checked at startup, so a timeout that is too short is the report's.
         report.database().tooShort(DATABASE + "connectionTimeoutSeconds", DATABASE + "queryTimeoutSeconds",

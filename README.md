@@ -150,8 +150,9 @@ definitions\FinanceReports\
 formatVersion: 1
 reportId: QSALL7
 owner: finance-reports
-datasource: POLICY_DB
-database: { snapshot: true }
+database:
+  datasource: POLICY_DB
+  snapshot: true
 
 parameters:
   - { name: REPORT_YEAR,   type: Integer,       source: input,   required: true, min: 2000, max: 2100 }
@@ -175,7 +176,7 @@ destination: { target: FINANCE_REPORTS, path: "all7/{REPORT_YEAR}" }
 ```
 
 - `whenEmpty: FAIL`: a year without any premium or surcharge means that something is wrong, so the run fails instead of sending an empty report.
-- `database: { snapshot: true }` makes each database's queries see one moment. `POLICY_DB` and `SURCHARGE_DB` have separate snapshots ([Section 7.3](#73-consistent-data-snapshot)).
+- `snapshot: true` makes each database's queries see one moment. `POLICY_DB` and `SURCHARGE_DB` have separate snapshots ([Section 7.3](#73-consistent-data-snapshot)).
 
 **`sql\all7-dwp.sql`**, on `POLICY_DB`
 
@@ -262,8 +263,7 @@ For a month without surcharges, row 14's message is shown instead of the surchar
 | `formatVersion` | yes | | always `1` |
 | `reportId` | yes | | the report's ID, the same as the file name without `.yaml` |
 | `owner` | yes | | the team responsible, such as `finance-reports` |
-| `datasource` | yes | | the database for every query that doesn't name its own, such as `POLICY_DB` ([Section 11](#11-environments)) |
-| `database` | | the environment's | timeouts and `snapshot` for this report's databases ([Section 7.4](#74-database-settings)) |
+| `database` | yes | | the report's database and its settings ([Section 7.4](#74-database-settings)) |
 | `parameters` | | none | [Section 6](#6-parameters) |
 | `datasets` | yes, at least one | | the queries by name ([Section 7](#7-queries)) |
 | `output` | yes | | the template and file ([Section 8](#8-the-excel-template), [Section 9](#9-file-name-and-destination)) |
@@ -447,8 +447,9 @@ The query may only use parameters above the first of them. Other columns are ign
 `datasets` lists the report's queries by name. They run in this order, and each keeps its own columns and row order.
 
 ```yaml
-datasource: POLICY_DB
-database: { snapshot: true }
+database:
+  datasource: POLICY_DB
+  snapshot: true
 
 datasets:
   totals:    { query: ../sql/all7-totals.sql, shape: row }                   # one row: {{totals.WRITTEN_PREMIUM}}
@@ -480,17 +481,17 @@ Each dataset and lookup can name its own `datasource`: QSALL7 reads premiums fro
 
 ### 7.3 Consistent data (`snapshot`)
 
-With `database: { snapshot: true }`, all queries on one database, lookups included, see the data as it was when the first one started. A total then matches its details even if the data changes during the run. Two databases have separate snapshots: in QSALL7, the premiums and the surcharges are each consistent, but may be read a moment apart.
+With `snapshot: true` in the `database` block, all queries on one database, lookups included, see the data as it was when the first one started. A total then matches its details even if the data changes during the run. Two databases have separate snapshots: in QSALL7, the premiums and the surcharges are each consistent, but may be read a moment apart.
 
 On SQL Server, a DBA must allow it once per database: `ALTER DATABASE ... SET ALLOW_SNAPSHOT_ISOLATION ON`. Without that, the run fails with SQL Server's message. The check doesn't find this.
 
 ### 7.4 Database settings
 
-The environment's `report.database` settings are the defaults ([Section 11](#11-environments)). A report's `database:` block changes any of them for that report only; each key left out keeps the environment's value.
+The `database` block names the report's database and holds its settings. `datasource` is required; the environment's `report.database` settings are the defaults for the others ([Section 11](#11-environments)), and each one left out keeps the environment's value.
 
 ```yaml
-datasource: POLICY_DB
 database:
+  datasource: POLICY_DB          # required: the database for every query that doesn't name its own
   connectionTimeoutSeconds: 30   # default 15: the longest wait for a connection; after that, exit code 1
   queryTimeoutSeconds: 900       # default 300: the longest time one query may take
   checkTimeoutSeconds: 20        # default 10: the longest wait for a database to answer --CHECK_CONFIG=true
