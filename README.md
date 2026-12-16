@@ -30,7 +30,7 @@ This handbook explains how to onboard a report, from an empty folder to a Contro
 4. [A complete example](#4-a-complete-example)
 5. [The report definition](#5-the-report-definition)
 6. [Parameters](#6-parameters)
-7. [Queries](#7-queries)
+7. [Queries](#7-queries), and [data from an API](#76-data-from-an-api)
 8. [The Excel template](#8-the-excel-template), and [CSV files](#86-csv-files)
 9. [File name and destination](#9-file-name-and-destination)
 10. [Folders and verticals](#10-folders-and-verticals)
@@ -47,10 +47,10 @@ This handbook explains how to onboard a report, from an empty folder to a Contro
 
 ## 1. How a run works
 
-1. **Environment:** the engine reads `config\application.yaml` and the environment's own file, such as `application-uat.yaml`. These say which databases and folders the names in a definition stand for.
+1. **Environment:** the engine reads `config\application.yaml` and the environment's own file, such as `application-uat.yaml`. These say which databases, APIs and folders the names in a definition stand for.
 2. **Definition:** it reads the report's YAML file and checks it completely, including its SQL files and template. Any mistake stops the run here with exit code 3.
 3. **Parameters:** it resolves the parameters from top to bottom: values from Control-M, fixed values, the environment's values, calculations, and lookups in a database. A wrong value stops the run with exit code 3 **before any data query runs**.
-4. **Queries:** it runs each dataset's query in order and checks the number of rows.
+4. **Data:** it runs each dataset's query, or calls its API, in order and checks the number of rows.
 5. **Excel:** it fills the template with the parameters and the rows.
 6. **Destination:** it writes the file to the report's folder for this environment.
 
@@ -59,7 +59,7 @@ Each run writes one JSON log file, and ends with an exit code for Control-M:
 | Code | Meaning | What to do |
 |---|---|---|
 | `0` | The report was produced, or skipped with `whenEmpty: SKIP` | nothing |
-| `1` | Temporary failure, such as no connection to the database | run it again |
+| `1` | Temporary failure, such as no connection to the database or the API | run it again |
 | `2` | The report could not be produced, for example because of an SQL error or a template name without data | fix the report or the data |
 | `3` | Wrong parameters, definition or settings | fix them; running again won't help |
 
@@ -81,7 +81,7 @@ The environment `local` (`config\application-local.yaml`) uses H2 and the sample
 |---|---|
 | Main class | `com.tx.report.ReportEngineApplication` |
 | Working directory | this project's folder |
-| Environment variables | `REPORT_ENV=local` (or the VM option `-Dreport.env=local`) |
+| Environment variables | `REPORT_ENV=local;DEMO_API_PASSWORD=demo-api-only` (or the VM option `-Dreport.env=local`). The second is the made-up password of the demo API; the local settings need it |
 | Program arguments | the report's values, such as `--REPORT_ID=QUICKSOLVER_ALL7_YTD --REPORT_YEAR=2026 --REPORT_MONTH=10` |
 
 **Check every report in IntelliJ:** run **Check all reports**, a run configuration that comes with the project.
@@ -94,6 +94,15 @@ demo\run-demo.bat --CHECK_CONFIG=true
 ```
 
 The files are written below `demo\output`, and the logs to `logs`. The demo's version of QSALL7 has the ID `QUICKSOLVER_ALL7_YTD`, and reads premiums and surcharges from the one H2 database.
+
+**The API demo:** `QUICKSOLVER_DIA_API` reads the quarter's DIA assessments from a web API instead of a database ([Section 7.6](#76-data-from-an-api)). `demo\run-demo-api.bat` starts a made-up API on `http://localhost:8089` (`demo\api\DemoApi.java`, run by Java itself, with no build). It serves the policies of `demo\policy-data.sql` as JSON, with an HTTP Basic login. Start it in one window, and run the report in another:
+
+```bat
+demo\run-demo-api.bat
+demo\run-demo.bat --REPORT_ID=QUICKSOLVER_DIA_API --REPORT_YEAR=2025 --REPORT_QUARTER=4
+```
+
+The password is `DEMO_API_PASSWORD`, which both scripts set to a made-up value unless it is set already. To see the failures, stop the API (exit code 1), or run with another password: `set DEMO_API_PASSWORD=wrong` (exit code 3).
 
 **Help while you write YAML:** the first line of every definition connects it to the [schema](schema/report-definition.schema.json):
 
@@ -263,9 +272,9 @@ For a month without surcharges, row 14's message is shown instead of the surchar
 | `formatVersion` | yes | | always `1` |
 | `reportId` | yes | | the report's ID, the same as the file name without `.yaml` |
 | `owner` | yes | | the team responsible, such as `finance-reports` |
-| `database` | yes | | the report's database and its settings ([Section 7.4](#74-database-settings)) |
+| `database` | with a query | | the report's database and its settings ([Section 7.4](#74-database-settings)); a report whose data all comes from APIs leaves it out |
 | `parameters` | | none | [Section 6](#6-parameters) |
-| `datasets` | yes, at least one | | the queries by name ([Section 7](#7-queries)) |
+| `datasets` | yes, at least one | | the queries and API calls by name ([Section 7](#7-queries), [Section 7.6](#76-data-from-an-api)) |
 | `output` | yes | | the template and file ([Section 8](#8-the-excel-template), [Section 9](#9-file-name-and-destination)) |
 | `destination` | yes | | where the file goes ([Section 9](#9-file-name-and-destination)) |
 
@@ -488,7 +497,7 @@ On SQL Server, a DBA must allow it once per database: `ALTER DATABASE ... SET AL
 
 ### 7.4 Database settings
 
-The `database` block names the report's database and holds its settings. `datasource` is required; the environment's `report.database` settings are the defaults for the others ([Section 11](#11-environments)), and each one left out keeps the environment's value.
+The `database` block names the report's database and holds its settings. `datasource` is required unless every query names its own, or the report has no query; the environment's `report.database` settings are the defaults for the others ([Section 11](#11-environments)), and each one left out keeps the environment's value.
 
 ```yaml
 database:
@@ -515,6 +524,55 @@ database:
 | `FAIL` | exit code 2 |
 
 `shape: row` datasets count only if the report has nothing else. If only some datasets are empty, the file is always written; the template can show a message for them ([Section 15](#15-recipes)).
+
+### 7.6 Data from an API
+
+A dataset can take its rows from a web API that answers JSON, instead of from a query. A report may mix both.
+
+```yaml
+datasets:
+  policies: { api: POLICY_API, path: "/v1/policies?year={REPORT_YEAR}&state={STATE}", rows: data.items, dates: [EFFECTIVE_DATE] }
+  totals:   { api: POLICY_API, path: "/v1/totals/{REPORT_YEAR}", shape: row }
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `api` | | an API name from the environment's settings, such as `POLICY_API` ([Section 11](#11-environments)) |
+| `path` | | what follows the API's address: starts with `/`, with parameters as `{NAME}` or `{NAME:format}` |
+| `rows` | the whole answer | where the rows are in the answer, as field names joined by dots, such as `data.items` |
+| `dates` | none | fields that hold dates as text, such as `2026-10-31` or `2026-10-31T14:30:00`, so the template can format them |
+| `shape` | `rows` | as for a query ([Section 7](#7-queries)) |
+
+The demo report `QUICKSOLVER_DIA_API` is a complete example ([Section 2](#2-set-up-your-pc)).
+
+**The call** is a `GET` with `Accept: application/json`, logged in with HTTP Basic (the user name and password of the API's settings). One call per dataset; pages of an answer aren't followed yet.
+
+**Parameters in the path** are encoded, so a value such as `A&B Ltd` can't change the address. Dates are written `2026-10-31` (and `2026-10-31T14:30:00`) unless a format follows: `{PERIOD_END:yyyyMMdd}`. Several values (`multiple`) are joined with commas. The log shows the address with the values, but `*****` for a `sensitive` parameter. The address itself (`https://...`) is in the settings, never in the definition.
+
+**The answer** must be JSON:
+
+| Answer at `rows` | Rows |
+|---|---|
+| a list of objects: `[{...}, {...}]` | one per object |
+| one object: `{...}` | one |
+| `null`, or an empty list | none (see `whenEmpty`, [Section 7.5](#75-limits-and-missing-data)) |
+| anything else | the run fails with exit code 2 and says what it found |
+
+- Each field of an object is a column for the template: `{{policies.POLICY_NO}}`. Field names are matched without regard to case; `rows` too.
+- Numbers keep every digit: `0.1` stays exactly `0.1`. Text, `true`/`false` and `null` (an empty cell) are kept.
+- A nested object or list stays nested: `{{customer.name}}` within `{{#each policies}}`, or `{{#each lines}}` inside it ([Section 8.2](#82-syntax)).
+- JSON has no dates: list date fields in `dates`, or the template gets text. A field in `dates` that isn't a date fails the run.
+
+**What happens when the API fails:**
+
+| Answer | Exit code |
+|---|---|
+| no connection, a timeout, HTTP 429 or 5xx | tried again (2 more times by default, waiting longer each time); then 1, so Control-M can rerun |
+| HTTP 401 or 403 | 3: the login or its rights are wrong; not tried again |
+| any other HTTP error, such as 404, or a redirect | 2, with the start of the answer |
+| not JSON, rows not where `rows` says, too large, more rows than `maxRows` | 2 |
+
+`--CHECK_CONFIG=true` checks the API names and settings, but doesn't call the APIs.
 
 ---
 
@@ -758,6 +816,23 @@ report:
     ```
 
     Give the password through an environment variable, never in the file: the settings are in Git. A variable that isn't set stops the engine with exit code 3 and names it. A password in the address is refused. The log shows the user name, never the password. A wrong password fails the run with exit code 1, like any failed connection.
+- **APIs** ([Section 7.6](#76-data-from-an-api)) are named like databases:
+
+  ```yaml
+  report:
+    apis:
+      POLICY_API:
+        url: "https://uat-api.example.com/policy"   # https; http only for localhost
+        username: report_reader
+        password: ${POLICY_API_PASSWORD}            # from an environment variable of the server
+        connect-timeout: 10s                        # default 10s
+        read-timeout: 60s                           # default 60s: the longest wait for the answer
+        max-response-size: 50MB                     # default 50MB: a larger answer fails the run
+        retries: 2                                  # default 2, at most 5: tries after a temporary failure
+        retry-wait: 2s                              # default 2s, doubled before each further try
+  ```
+
+  The same rules hold for the password as for a database. Leave `username` and `password` out for an API without a login. The address can't hold a login, `?` or `#`. Redirects aren't followed, so a login is never sent to another address.
 
 **Which environment runs:** `REPORT_ENV` chooses the file; `uat` reads `application-uat.yaml`.
 
@@ -933,6 +1008,11 @@ Report data isn't logged, and `sensitive` values are hidden. Only the JSON file 
 | `the job asks for environment dev, but this server only runs uat` | The job's `--REPORT_ENV` differs from the server's |
 | `Failed to get driver instance for jdbcUrl=jdbc:h2...` in IntelliJ | Tick the Maven profile `demo` and reload Maven |
 | Too many rows, exit code 2 | Raise `maxRows` and the memory in `REPORT_JAVA_OPTS`, or narrow the query |
+| `This server has no API X (report.apis)` | The environment's settings don't name the API; add it ([Section 11](#11-environments)) |
+| `API X refused the login ... (HTTP 401)` | Wrong user name or password, or the login lacks rights (403). Check the variable on the server |
+| `API X answered HTTP 404 ...` | The path is wrong, or the API has nothing for these values; the log shows the address called |
+| `the answer has no data (rows: data.items)` | The answer looks different from `rows`; call the logged address yourself and look at its JSON |
+| `API X failed ... after 3 tries` | The API was down or slow; exit code 1, so Control-M can rerun. Raise `read-timeout` if it is only slow |
 
 For any failed run, find its `trace.id` in the console or Control-M output, and open the log file with that ID in its name.
 
@@ -946,6 +1026,8 @@ For any failed run, find its `trace.id` in the console or Control-M output, and 
 | your own Java code on the rows | SQL for the data, the template for its presentation |
 | a lookup that gives a list for `IN (...)` | a join in SQL, or `multiple` on an `input` |
 | joining rows from two databases in the engine | join in SQL on the same instance, or a linked server |
+| an API with pages, a POST, a login other than HTTP Basic (OAuth, API key) | one `GET` per dataset with HTTP Basic |
+| joining an API's rows with a query's | each dataset stands alone in the template |
 | repeating columns or sheets | only rows repeat |
 
 ---
@@ -965,6 +1047,7 @@ For any failed run, find its `trace.id` in the console or Control-M output, and 
 | `DataSourceProvider` | the environment's settings | |
 | `ReportWriter` | Excel template, CSV template, both filled by the template engine | `output.type` in the definition |
 | `LookupQuery` | a query on a database | |
+| `ApiDatasetReader` | a `GET` with HTTP Basic, JSON rows (`JsonRows`), the path filled by `ApiPath` | `api` in a dataset |
 
 `DatabaseStores` in the tests shows both stores working from database tables.
 

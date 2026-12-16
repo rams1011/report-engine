@@ -142,6 +142,51 @@ class ReportDefinitionSchemaTest {
         assertThrows(ReportException.class, () -> engineCheck(definition), "the engine accepts it");
     }
 
+    /** The same definition with its rows from an API, and so without a database of its own. */
+    private static final String API_DEFINITION = DEFINITION
+            .replace("""
+                    database:
+                      datasource: SALES_DB
+                      connectionTimeoutSeconds: 20
+                      queryTimeoutSeconds: 60
+                      checkTimeoutSeconds: 30
+                      snapshot: true
+                    """, "")
+            .replace("""
+                      totals: { query: ../sql/totals.sql, shape: row }
+                      sales:  { query: ../sql/sales.sql, datasource: OTHER_DB, shape: rows }
+                    """, """
+                      totals: { api: SALES_API, path: "/v1/totals/{YEAR}", shape: row }
+                      sales:  { api: SALES_API, path: "/v1/sales?year={YEAR}&until={UNTIL:yyyyMMdd}", rows: data.items, dates: [SOLD_ON] }
+                    """);
+
+    @Test
+    void bothAcceptAnApiDefinitionWithoutADatabase() throws Exception {
+        assertFalse(API_DEFINITION.contains("database:") || API_DEFINITION.contains("query: ../sql/sales.sql"));
+        assertEquals(List.of(), schema.validate(API_DEFINITION, InputFormat.YAML));
+        ReportDefinition.Dataset sales = engineCheck(API_DEFINITION).datasets().get(1);
+        assertEquals(new ReportDefinition.ApiCall("SALES_API", "/v1/sales?year={YEAR}&until={UNTIL:yyyyMMdd}", "data.items",
+                List.of("SOLD_ON")), sales.api());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "'path: \"/v1/totals'                | 'path: \"v1/totals'",
+            "'path: \"/v1/totals'                | 'path: \"//v1/totals'",
+            "'path: \"/v1/totals'                | 'path: \"/v1/totals#x'",
+            "'totals: { api: SALES_API, '         | 'totals: { query: ../sql/totals.sql, api: SALES_API, '",
+            "'totals: { api: SALES_API, '         | 'totals: { api: SALES_API, datasource: OTHER_DB, '",
+            "'totals: { api: SALES_API, '         | 'totals: { '",
+            "'rows: data.items'                   | 'rows: data..items'",
+            "'dates: [SOLD_ON]'                   | 'dates: [\"1st\"]'",
+            "'query: ../sql/closed.sql, datasource: OTHER_DB' | 'query: ../sql/closed.sql'"})
+    void bothRefuseTheSameApiMistakes(String correct, String mistake) {
+        String definition = API_DEFINITION.replace(correct, mistake);
+        assertNotEquals(API_DEFINITION, definition, "the mistake is not in the definition");
+        assertFalse(schema.validate(definition, InputFormat.YAML).isEmpty(), "the schema accepts it");
+        assertThrows(ReportException.class, () -> engineCheck(definition), "the engine accepts it");
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "owner: finance                    | ownr: finance",

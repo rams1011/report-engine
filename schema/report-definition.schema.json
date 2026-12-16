@@ -5,7 +5,15 @@
   "description": "One report of the report engine: <REPORT_ID>.yaml in any folder below definitions, such as definitions/reports, definitions/<vertical>/reports or definitions/<vertical>/<REPORT_ID>",
   "type": "object",
   "additionalProperties": false,
-  "required": ["formatVersion", "reportId", "owner", "database", "datasets", "output", "destination"],
+  "required": ["formatVersion", "reportId", "owner", "datasets", "output", "destination"],
+  "$comment.database": "database.datasource is needed when a query or lookup has no datasource of its own; a report that only calls APIs needs none.",
+  "if": {
+    "properties": {
+      "datasets": { "additionalProperties": { "not": { "required": ["query"], "not": { "required": ["datasource"] } } } },
+      "parameters": { "items": { "not": { "properties": { "source": { "const": "lookup" } }, "required": ["source"], "not": { "required": ["datasource"] } } } }
+    }
+  },
+  "else": { "required": ["database"], "properties": { "database": { "required": ["datasource"] } } },
   "properties": {
     "formatVersion": {
       "description": "Version of this file format. Always 1.",
@@ -25,10 +33,9 @@
       "description": "The database the report reads, and how it uses its databases. Each setting left out keeps the environment's report.database setting.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["datasource"],
       "properties": {
         "datasource": {
-          "description": "The database for all queries that don't name their own. A name from report.datasources in the environment's settings, such as POLICY_DB.",
+          "description": "The database for all queries that don't name their own; needed unless every query and lookup names its own, or the report only calls APIs. A name from report.datasources in the environment's settings, such as POLICY_DB.",
           "type": "string",
           "pattern": "\\S"
         },
@@ -224,14 +231,37 @@
     },
 
     "dataset": {
-      "description": "One query of the report.",
+      "description": "One query of the report, or one call to an API that answers with JSON.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["query"],
+      "oneOf": [
+        { "required": ["query"], "not": { "anyOf": [{ "required": ["api"] }, { "required": ["path"] }, { "required": ["rows"] }, { "required": ["dates"] }] } },
+        { "required": ["api", "path"], "not": { "anyOf": [{ "required": ["query"] }, { "required": ["datasource"] }] } }
+      ],
       "properties": {
         "query": { "$ref": "#/definitions/sqlFile" },
+        "api": {
+          "description": "Instead of query: the API to call, a name from report.apis in the environment's settings, such as POLICY_API. Its answer is a list of objects, one row each, or one object.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "path": {
+          "description": "With api: what is added to the API's address, with {NAME} or {NAME:format} for parameters, such as /v1/policies?year={REPORT_YEAR}&month={REPORT_MONTH:00}. Values are URL-encoded; dates are written as 2026-10-31.",
+          "type": "string",
+          "pattern": "^/(?!/)(?!.*://)[^#\\s\\x5C]*$"
+        },
+        "rows": {
+          "description": "With api: where the rows are in the answer, such as data.items. Left out: the whole answer.",
+          "type": "string",
+          "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]*([.][A-Za-z_$][A-Za-z0-9_$-]*)*$"
+        },
+        "dates": {
+          "description": "With api: the fields whose text is a date or a date and time, such as [EFFECTIVE_DATE], so that formats such as {{EFFECTIVE_DATE:yyyyMMdd}} work on them.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]*$" }
+        },
         "datasource": {
-          "description": "The database, if it isn't the report's.",
+          "description": "With query: the database, if it isn't the report's.",
           "type": "string",
           "pattern": "\\S"
         },

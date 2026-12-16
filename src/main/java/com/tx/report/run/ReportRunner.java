@@ -2,6 +2,7 @@ package com.tx.report.run;
 
 import com.tx.report.EngineSettings;
 import com.tx.report.ReportEngineApplication;
+import com.tx.report.data.ApiDatasetReader;
 import com.tx.report.data.DataSourceProvider;
 import com.tx.report.data.DatasetReader;
 import com.tx.report.data.ReportConnections;
@@ -42,18 +43,21 @@ public class ReportRunner {
     private final DataSourceProvider dataSources;
     private final ReportConnections connections;
     private final DatasetReader datasets;
+    private final ApiDatasetReader apiDatasets;
     private final List<ReportWriter> writers;
     private final Destinations destinations;
 
     ReportRunner(ReportDefinitionStore definitions, DefinitionValidator validator, ParameterResolver parameters,
                  DataSourceProvider dataSources, ReportConnections connections, DatasetReader datasets,
-                 List<ReportWriter> writers, Destinations destinations, EngineSettings settings) {
+                 ApiDatasetReader apiDatasets, List<ReportWriter> writers, Destinations destinations,
+                 EngineSettings settings) {
         this.definitions = definitions;
         this.validator = validator;
         this.parameters = parameters;
         this.dataSources = dataSources;
         this.connections = connections;
         this.datasets = datasets;
+        this.apiDatasets = apiDatasets;
         this.writers = writers;
         this.destinations = destinations;
         this.environment = settings.env();
@@ -98,6 +102,7 @@ public class ReportRunner {
         // Every name is looked up before the first query runs, which may be a lookup.
         destinations.require(report.destination().target());
         report.datasources().forEach(name -> dataSources.get(name, report));
+        report.apis().forEach(apiDatasets::api);
         Map<String, Object> values = parameters.resolve(report, commandLine.inputs(),
                 LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
         log.info("Parameters:{}", values.isEmpty() ? " none" : ParameterLog.all(report, values));
@@ -143,6 +148,9 @@ public class ReportRunner {
         String tooMany = single ? "Dataset " + dataset.name() + " must give one row (shape: row), but gave several"
                 : "The report has more than " + run.report().output().maxRows() + " rows (output.maxRows), reached in dataset "
                 + dataset.name();
+        if (dataset.fromApi()) {
+            return apiDatasets.read(run.report(), dataset, run.values(), single ? 1 : rowsLeft, tooMany);
+        }
         return datasets.read(new DatasetReader.Query(run.report(), "dataset " + dataset.name(), run.report().datasourceOf(dataset),
                 dataset.query(), run.values()), single ? 1 : rowsLeft, tooMany);
     }

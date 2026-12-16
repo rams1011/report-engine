@@ -63,7 +63,8 @@ public final class FileNamePattern {
         return problems;
     }
 
-    private static boolean isValid(String format, ParameterType type) {
+    /** Whether {@code format} suits a value of this type: zeros for numbers, a date pattern for dates. */
+    public static boolean isValid(String format, ParameterType type) {
         if (type.isNumber()) {
             return format.matches(NUMBER_FORMAT);
         }

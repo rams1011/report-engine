@@ -16,14 +16,14 @@ public final class TestSettings {
     }
 
     public static EngineSettings settings(Path definitionsFolder) {
-        return new EngineSettings(ENVIRONMENT, definitionsFolder, Map.of(), Map.of(), Map.of(), DATABASE);
+        return new EngineSettings(ENVIRONMENT, definitionsFolder, Map.of(), Map.of(), Map.of(), DATABASE, Map.of());
     }
 
     public static EngineSettings withParameters(Map<String, String> parameters) {
-        return new EngineSettings(ENVIRONMENT, null, Map.of(), Map.of(), parameters, DATABASE);
+        return new EngineSettings(ENVIRONMENT, null, Map.of(), Map.of(), parameters, DATABASE, Map.of());
     }
 
     public static EngineSettings withDestinations(String environment, Map<String, EngineSettings.Destination> destinations) {
-        return new EngineSettings(environment, null, Map.of(), destinations, Map.of(), DATABASE);
+        return new EngineSettings(environment, null, Map.of(), destinations, Map.of(), DATABASE, Map.of());
     }
 }

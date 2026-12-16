@@ -110,7 +110,7 @@ class DatabaseLoginTest extends EngineFixture {
 
     private static EngineSettings settingsWith(EngineSettings.Database database) {
         return new EngineSettings(TestSettings.ENVIRONMENT, null, Map.of(SALES_DB, database), Map.of(), Map.of(),
-                TestSettings.DATABASE);
+                TestSettings.DATABASE, Map.of());
     }
 
     private void assertPasswordIsNotShown(CapturedOutput console) throws IOException {

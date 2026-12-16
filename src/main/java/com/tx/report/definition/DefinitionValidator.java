@@ -1,6 +1,7 @@
 package com.tx.report.definition;
 
 import com.tx.report.DatabaseSettings;
+import com.tx.report.data.ApiPath;
 import com.tx.report.definition.ReportDefinition.Dataset;
 import com.tx.report.definition.ReportDefinition.Output;
 import com.tx.report.definition.ReportDefinition.OutputType;
@@ -38,6 +39,10 @@ public class DefinitionValidator {
 
     /** Names are used in SQL, in templates and on the command line. */
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+    /** A field of an API's JSON answer, and a path of fields. */
+    private static final String FIELD = "[A-Za-z_$][A-Za-z0-9_$-]*";
+    private static final Pattern JSON_FIELD = Pattern.compile(FIELD);
+    private static final Pattern JSON_PATH = Pattern.compile(FIELD + "(\\." + FIELD + ")*");
 
     /** The report's own database settings, as the YAML writes them. */
     private static final String DATABASE = "database.";
@@ -66,7 +71,8 @@ public class DefinitionValidator {
         if (isBlank(report.owner())) {
             problems.add("owner is missing");
         }
-        if (isBlank(report.datasource())) {
+        // Only a report with a query or lookup on its own data source needs one; one that only calls APIs doesn't.
+        if (report.datasources().stream().anyMatch(name -> isBlank(name))) {
             problems.add(DATABASE + "datasource is missing");
         }
         // The environment's own settings were checked at startup, so a timeout that is too short is the report's.
@@ -88,7 +94,11 @@ public class DefinitionValidator {
         }
         for (Dataset dataset : report.datasets()) {
             if (checkName("dataset", dataset.name(), names, problems)) {
-                checkQuery("dataset " + dataset.name(), dataset.query(), parameters.keySet(), problems);
+                if (dataset.fromApi()) {
+                    checkApi(dataset, parameters, problems);
+                } else {
+                    checkQuery("dataset " + dataset.name(), dataset.query(), parameters.keySet(), problems);
+                }
             }
         }
         if (report.output() == null) {
@@ -244,6 +254,33 @@ public class DefinitionValidator {
             if (!parameters.contains(used)) {
                 problems.add(query + " uses :" + used + ", which is not a parameter"
                         + (what.startsWith("dataset ") ? "" : " defined above " + what));
+            }
+        }
+    }
+
+    private static void checkApi(Dataset dataset, Map<String, Parameter> parameters, List<String> problems) {
+        String what = "dataset " + dataset.name() + ": ";
+        ReportDefinition.ApiCall call = dataset.api();
+        if (dataset.query() != null) {
+            problems.add(what + "use either query or api, not both");
+        }
+        if (dataset.datasource() != null) {
+            problems.add(what + "datasource is only for a query");
+        }
+        if (isBlank(call.api())) {
+            problems.add(what + "api is missing; it names an API in the environment's settings (report.apis)");
+        }
+        if (isBlank(call.path())) {
+            problems.add(what + "path is missing, such as /v1/policies?year={REPORT_YEAR}");
+        } else {
+            new ApiPath(call.path()).problems(parameters).forEach(problem -> problems.add(what + "path: " + problem));
+        }
+        if (call.rows() != null && !JSON_PATH.matcher(call.rows()).matches()) {
+            problems.add(what + "rows '" + call.rows() + "' must be field names joined by dots, such as data.items");
+        }
+        for (String field : call.dates()) {
+            if (field == null || !JSON_FIELD.matcher(field).matches()) {
+                problems.add(what + "dates: '" + field + "' must be a field name of the rows, such as EFFECTIVE_DATE");
             }
         }
     }

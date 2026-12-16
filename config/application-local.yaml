@@ -5,6 +5,11 @@ report:
   datasources:
     POLICY_DB:
       url: "jdbc:h2:mem:policy;MODE=MSSQLServer;INIT=RUNSCRIPT FROM '${report.home}/demo/policy-data.sql'"
+  apis:
+    DEMO_API:                       # demo\run-demo-api.bat; the password variable is set by the demo scripts
+      url: "http://localhost:8089"
+      username: demo
+      password: ${DEMO_API_PASSWORD}
   destinations:
     DIA_REPORTS:     { folder: "${report.home}/demo/output/dia" }
     FINANCE_REPORTS: { folder: "${report.home}/demo/output/finance" }

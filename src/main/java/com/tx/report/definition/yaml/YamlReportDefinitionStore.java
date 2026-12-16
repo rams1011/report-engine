@@ -211,11 +211,13 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
             List<ReportDefinition.Dataset> datasets = new ArrayList<>();
             if (report.datasets != null) {
                 for (Map.Entry<String, Dataset> entry : report.datasets.entrySet()) {
-                    Dataset d = entry.getValue() == null ? new Dataset(null, null, null) : entry.getValue();
+                    Dataset d = entry.getValue() == null ? new Dataset(null, null, null, null, null, null, null) : entry.getValue();
+                    boolean api = d.api != null || d.path != null || d.rows != null || d.dates != null;
                     datasets.add(new ReportDefinition.Dataset(entry.getKey(),
                             resource(d.query, "dataset " + entry.getKey() + ": query"), d.datasource,
                             d.shape == null ? ReportDefinition.Shape.ROWS : choose(ReportDefinition.Shape.values(),
-                                    ReportDefinition.Shape::label, d.shape, "dataset " + entry.getKey() + ": shape", problems)));
+                                    ReportDefinition.Shape::label, d.shape, "dataset " + entry.getKey() + ": shape", problems),
+                            api ? new ReportDefinition.ApiCall(d.api, d.path, d.rows, d.dates) : null));
                 }
             }
             ReportDefinition.Output output = report.output == null ? null : new ReportDefinition.Output(
@@ -301,7 +303,7 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
                      String expression, String query, String datasource) {
     }
 
-    record Dataset(String query, String datasource, String shape) {
+    record Dataset(String query, String datasource, String shape, String api, String path, String rows, List<String> dates) {
     }
 
     record Output(String type, String template, String fileName, Integer maxRows, String whenEmpty,

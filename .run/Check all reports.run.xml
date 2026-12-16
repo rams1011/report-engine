@@ -2,6 +2,7 @@
   <configuration default="false" name="Check all reports" type="Application" factoryName="Application">
     <envs>
       <env name="REPORT_ENV" value="local" />
+      <env name="DEMO_API_PASSWORD" value="demo-api-only" />
     </envs>
     <option name="MAIN_CLASS_NAME" value="com.tx.report.ReportEngineApplication" />
     <module name="report-engine" />

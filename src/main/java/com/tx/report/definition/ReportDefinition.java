@@ -45,16 +45,29 @@ public record ReportDefinition(String reportId, String owner, String datasource,
         return allParameters().stream().filter(parameter -> parameter.name().equals(name)).findFirst();
     }
 
-    /** The database a dataset reads: its own, or else the report's. */
+    /** The database a dataset reads: its own, or else the report's. {@code null} for a dataset from an API. */
     public String datasourceOf(Dataset dataset) {
+        if (dataset.fromApi()) {
+            return null;
+        }
         return ownOrReports(dataset.datasource());
     }
 
-    /** Every data source that the report's queries use. */
+    /**
+     * Every data source that the report's queries use. Holds {@code null} if a query would use the report's data source
+     * and it has none.
+     */
     public Set<String> datasources() {
         Set<String> names = new LinkedHashSet<>();
         parameters.stream().filter(p -> p.source() == ParameterSource.LOOKUP).map(this::datasourceOf).forEach(names::add);
-        datasets.stream().map(this::datasourceOf).forEach(names::add);
+        datasets.stream().filter(dataset -> !dataset.fromApi()).map(this::datasourceOf).forEach(names::add);
+        return names;
+    }
+
+    /** Every API that the report's datasets call. */
+    public Set<String> apis() {
+        Set<String> names = new LinkedHashSet<>();
+        datasets.stream().filter(Dataset::fromApi).map(dataset -> dataset.api().api()).forEach(names::add);
         return names;
     }
 
@@ -94,10 +107,35 @@ public record ReportDefinition(String reportId, String owner, String datasource,
 
     /**
      * @param name       what the template calls its rows: {@code {{name.COLUMN}}}
-     * @param query      name of the SQL file
+     * @param query      name of the SQL file; {@code null} for a dataset from an API
      * @param datasource if it is not the report's own
+     * @param api        the call that gives the rows instead of a query; {@code null} for a query
      */
-    public record Dataset(String name, String query, String datasource, Shape shape) {
+    public record Dataset(String name, String query, String datasource, Shape shape, ApiCall api) {
+
+        /** A dataset from a query. */
+        public Dataset(String name, String query, String datasource, Shape shape) {
+            this(name, query, datasource, shape, null);
+        }
+
+        public boolean fromApi() {
+            return api != null;
+        }
+    }
+
+    /**
+     * A call to a web API that answers with JSON: a list of objects, one row each, or one object.
+     *
+     * @param api   the API's name in the environment's settings ({@code report.apis})
+     * @param path  added to the API's address, with {@code {NAME}} for parameters: {@code /v1/policies?year={REPORT_YEAR}}
+     * @param rows  where the rows are in the answer, such as {@code data.items}; {@code null} for the whole answer
+     * @param dates the fields whose text is a date or date and time, read as such
+     */
+    public record ApiCall(String api, String path, String rows, List<String> dates) {
+
+        public ApiCall {
+            dates = dates == null ? List.of() : List.copyOf(dates);
+        }
     }
 
     public enum Shape {

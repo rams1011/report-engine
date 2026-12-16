@@ -1,6 +1,7 @@
 package com.tx.report.run;
 
 import com.tx.report.EngineSettings;
+import com.tx.report.data.ApiDatasetReader;
 import com.tx.report.data.DataSourceProvider;
 import com.tx.report.definition.DefinitionValidator;
 import com.tx.report.definition.ReportDefinition;
@@ -29,8 +30,8 @@ import java.util.Optional;
 
 /**
  * Checks report definitions against this environment without producing reports: the definitions and their
- * files, the environment's values, databases and folders for them, and that templates can be filled.
- * Queries are not run.
+ * files, the environment's values, databases, APIs and folders for them, and that templates can be filled.
+ * Queries are not run and APIs are not called.
  */
 @Component
 public class ConfigurationCheck {
@@ -41,6 +42,7 @@ public class ConfigurationCheck {
     private final DefinitionValidator validator;
     private final ParameterResolver parameters;
     private final DataSourceProvider dataSources;
+    private final ApiDatasetReader apis;
     private final List<ReportWriter> writers;
     private final Destinations destinations;
     private final String environment;
@@ -50,12 +52,13 @@ public class ConfigurationCheck {
     }
 
     ConfigurationCheck(ReportDefinitionStore definitions, DefinitionValidator validator, ParameterResolver parameters,
-                       DataSourceProvider dataSources, List<ReportWriter> writers, Destinations destinations,
-                       EngineSettings settings) {
+                       DataSourceProvider dataSources, ApiDatasetReader apis, List<ReportWriter> writers,
+                       Destinations destinations, EngineSettings settings) {
         this.definitions = definitions;
         this.validator = validator;
         this.parameters = parameters;
         this.dataSources = dataSources;
+        this.apis = apis;
         this.writers = writers;
         this.destinations = destinations;
         this.environment = settings.env();
@@ -89,6 +92,7 @@ public class ConfigurationCheck {
             validator.validate(reportId, report);
             checkServerValues(report, problems);
             checkConnections(report, connections, problems);
+            checkApis(report, problems);
             folders.computeIfAbsent(report.destination().target(), this::checkFolder).ifPresent(problems::add);
             checkTemplate(report, problems);
         } catch (ReportException invalid) {
@@ -123,6 +127,17 @@ public class ConfigurationCheck {
         for (String name : report.datasources()) {
             Attempt attempt = new Attempt(name, report.database().connectionTimeout(), report.database().checkTimeout());
             connections.computeIfAbsent(attempt, key -> connect(name, report)).ifPresent(problems::add);
+        }
+    }
+
+    /** APIs are named in the settings; they are not called, as a call may be slow or cost money. */
+    private void checkApis(ReportDefinition report, List<String> problems) {
+        for (String name : report.apis()) {
+            try {
+                apis.api(name);
+            } catch (ReportException unknown) {
+                problems.add(unknown.getMessage());
+            }
         }
     }
 
