@@ -8,6 +8,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -58,6 +60,36 @@ class JsonRowsTest {
     }
 
     @Test
+    void aFieldOtherRowsHaveIsNull() {
+        List<Map<String, Object>> rows = rows("[{\"A\": 1, \"B\": \"2026-10-31\"}, {\"a\": 3}, {\"C\": 4}]", null, List.of("B"));
+        assertEquals(Arrays.asList(1L, LocalDate.of(2026, 10, 31), null), values(rows.get(0), "A", "B", "C"));
+        assertEquals(Arrays.asList(3L, null, null), values(rows.get(1), "a", "B", "C"));
+        assertEquals(List.of("a", "B", "C"), List.copyOf(rows.get(1).keySet()), "no second A in other case");
+        assertEquals(Arrays.asList(null, null, 4L), values(rows.get(2), "A", "B", "C"));
+    }
+
+    @Test
+    void nestedObjectsAndListItemsAreFilledFieldByField() {
+        Map<String, Object> answer = rows("""
+                {"orders": [
+                  {"customer": {"name": "Acme", "city": "Boston"}, "lines": [{"SKU": "a", "QTY": 2}, {"SKU": "b"}]},
+                  {"customer": {}, "lines": [{"QTY": 1, "NOTE": "rush"}]},
+                  {"customer": null}
+                ]}""", null, List.of()).get(0);
+        List<Map<String, Object>> orders = list(answer.get("orders"));
+        assertEquals(Arrays.asList(null, null), values(map(orders.get(1).get("customer")), "name", "city"));
+        assertEquals(null, orders.get(2).get("customer"), "a null object stays null");
+        assertEquals(null, orders.get(2).get("lines"));
+        assertEquals(Arrays.asList("b", null, null), values(list(orders.get(0).get("lines")).get(1), "SKU", "QTY", "NOTE"));
+        assertEquals(Arrays.asList(null, 1L, "rush"), values(list(orders.get(1).get("lines")).get(0), "SKU", "QTY", "NOTE"));
+    }
+
+    @Test
+    void aFieldNoRowHasStaysMissing() {
+        assertEquals(false, rows("[{\"A\": 1}, {\"A\": 2}]", null, List.of()).get(1).containsKey("B"));
+    }
+
+    @Test
     void theWholeAnswerMayBeNullOrAList() {
         assertEquals(List.of(), rows("null", null, List.of()));
         assertEquals(List.of(Map.of("A", 1L), Map.of("A", 2L)), rows("[{\"A\": 1}, {\"A\": 2}]", null, List.of()));
@@ -74,6 +106,25 @@ class JsonRowsTest {
 
     private static List<Map<String, Object>> rows(String json, String path, List<String> dates) {
         return JsonRows.read(json.getBytes(StandardCharsets.UTF_8), path, dates);
+    }
+
+    private static List<Object> values(Map<String, Object> row, String... names) {
+        List<Object> values = new ArrayList<>();
+        for (String name : names) {
+            assertTrue(row.containsKey(name), name + " is not in " + row);
+            values.add(row.get(name));
+        }
+        return values;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object value) {
+        return (Map<String, Object>) value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> list(Object value) {
+        return (List<Map<String, Object>>) value;
     }
 
     private static String problem(String json, String path) {

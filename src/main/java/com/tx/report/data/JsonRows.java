@@ -20,6 +20,10 @@ import java.util.TreeSet;
  * Turns an API's JSON answer into rows: a list of objects gives one row each, one object gives one row, {@code null}
  * none. Nested objects and lists stay as they are, so a template reads {@code {{customer.name}}} or
  * {@code {{#each lines}}}. Numbers are exact ({@code BigDecimal}, or {@code Long} for whole ones).
+ * <p>
+ * Many APIs leave a field out when its value is null. So a field that some rows have and others don't is
+ * {@code null} in the others, at every depth; a field that no row has stays missing, and a template that uses it
+ * fails, as a misspelt name should.
  */
 final class JsonRows {
 
@@ -55,6 +59,7 @@ final class JsonRows {
         }
         if (found.isObject()) {
             result.add(row(found, dateFields, 1));
+            fillMissing(result); // the items of its lists
             return result;
         }
         if (!found.isArray()) {
@@ -69,7 +74,42 @@ final class JsonRows {
             }
             result.add(row(item, dateFields, number));
         }
+        fillMissing(result);
         return result;
+    }
+
+    /**
+     * Gives each object every field that any of them has, as {@code null} where it lacks one. Then does the same,
+     * field by field, for the objects nested in them, directly or in lists. Names are compared without case.
+     */
+    @SuppressWarnings("unchecked")
+    static void fillMissing(List<Map<String, Object>> objects) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (Map<String, Object> object : objects) {
+            object.keySet().forEach(name -> fields.putIfAbsent(name.toLowerCase(Locale.ROOT), name));
+        }
+        if (fields.isEmpty()) {
+            return;
+        }
+        Map<String, List<Map<String, Object>>> nested = new LinkedHashMap<>();
+        for (Map<String, Object> object : objects) {
+            Map<String, String> own = new LinkedHashMap<>();
+            object.keySet().forEach(name -> own.put(name.toLowerCase(Locale.ROOT), name));
+            fields.forEach((lower, name) -> {
+                if (!own.containsKey(lower)) {
+                    object.put(name, null);
+                    return;
+                }
+                Object value = object.get(own.get(lower));
+                List<Map<String, Object>> group = nested.computeIfAbsent(lower, key -> new ArrayList<>());
+                if (value instanceof Map<?, ?> map) {
+                    group.add((Map<String, Object>) map);
+                } else if (value instanceof List<?> list) {
+                    list.stream().filter(Map.class::isInstance).forEach(item -> group.add((Map<String, Object>) item));
+                }
+            });
+        }
+        nested.values().forEach(JsonRows::fillMissing);
     }
 
     private static JsonNode at(JsonNode answer, String path) {

@@ -561,7 +561,8 @@ The demo report `QUICKSOLVER_DIA_API` is a complete example ([Section 2](#2-set-
 - Each field of an object is a column for the template: `{{policies.POLICY_NO}}`. Field names are matched without regard to case; `rows` too.
 - Numbers keep every digit: `0.1` stays exactly `0.1`. Text, `true`/`false` and `null` (an empty cell) are kept.
 - A nested object or list stays nested: `{{customer.name}}` within `{{#each policies}}`, or `{{#each lines}}` inside it ([Section 8.2](#82-syntax)).
-- JSON has no dates: list date fields in `dates`, or the template gets text. A field in `dates` that isn't a date fails the run.
+- JSON has no dates: list date fields in `dates`, or the template gets text. A field in `dates` that isn't a date fails the run; `null` is fine, empty text `""` isn't.
+- **`null` and left-out fields:** a field that is `null` is blank in the file, as a database `NULL` is, also with a format such as `{{AMOUNT:0.00}}`; `{{#if AMOUNT}}` counts it as false. Many APIs leave a field out when it is null: a field that some rows have is `null` in the rows without it, also inside nested objects and lists. A name that no row has fails the run with exit code 2 (`Template uses data that is missing`), because it is most likely misspelt in the template.
 
 **What happens when the API fails:**
 
@@ -1000,7 +1001,7 @@ Report data isn't logged, and `sensitive` values are hidden. Only the JSON file 
 | `gave no value (NULL)` | A lookup found `NULL`; use `COALESCE` or fix the data |
 | `Column 2 of dataset dwp has no name` | Add `AS NAME` to the column |
 | `must be a SELECT query`, `must only read data` | The SQL file has another statement in it |
-| A template name without data, exit code 2 | A misspelt name in the template, or a column the query doesn't give |
+| A template name without data, exit code 2 | A misspelt name in the template, or a column the query doesn't give. From an API: no row of the answer has the field; check its spelling in the logged `Fields` |
 | `{{...}}` is still in the file | A space or hyphen in the name. A marker such as `{{#each}}` must be alone in its cell |
 | A total is too small | Its range must include the template's repeating rows: `SUM(C8:C11)` for QSALL7's premium and surcharge rows |
 | `The query of ... failed: ...` | SQL Server's own message follows; run the logged SQL on the database with the logged values |

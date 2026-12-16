@@ -160,6 +160,37 @@ class ApiReportTest extends EngineFixture {
         assertNoReport();
     }
 
+    /** A null value, or a field that other rows have (APIs often leave out a null field), is blank. */
+    @Test
+    void nullAndLeftOutFieldsAreBlank() throws Exception {
+        write(TEMPLATE_FILE, """
+                {{#each sales}}
+                {{ITEM}},{{AMOUNT:0.00}},{{SOLD_ON:yyyyMMdd}},{{customer.name}}
+                {{#if AMOUNT}}
+                has an amount
+                {{/if}}
+                {{/each}}
+                """);
+        answer(200, """
+                {"data": {"items": [
+                  {"ITEM": "A", "AMOUNT": null, "SOLD_ON": null, "customer": {"name": null}},
+                  {"ITEM": "B", "AMOUNT": 1, "SOLD_ON": "2025-10-01", "customer": null},
+                  {"ITEM": "C", "customer": {}},
+                  {"ITEM": "D", "AMOUNT": 2.5, "SOLD_ON": "2025-12-31", "customer": {"name": "Acme"}}
+                ]}}""");
+        assertExit(SUCCESS, runSales());
+        assertEquals("A,,,\r\nB,1.00,20251001,\r\nhas an amount\r\nC,,,\r\nD,2.50,20251231,Acme\r\nhas an amount\r\n", output());
+    }
+
+    @Test
+    void aFieldNoRowHasFailsTheReport(CapturedOutput console) throws Exception {
+        write(TEMPLATE_FILE, "{{#each sales}}\n{{ITEM}},{{AMOUNT}}\n{{/each}}\n");
+        answer(200, "{\"data\": {\"items\": [{\"ITEM\": \"A\"}, {\"ITEM\": \"B\"}]}}");
+        assertExit(REPORT_FAILURE, runSales(), console.getAll());
+        assertConsole(console, "Template uses data that is missing: {{AMOUNT}}");
+        assertNoReport();
+    }
+
     @Test
     void aTemporaryFailureIsTriedAgain(CapturedOutput console) throws Exception {
         answer(503, "busy");
