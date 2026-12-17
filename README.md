@@ -90,6 +90,7 @@ The environment `local` (`config\application-local.yaml`) uses H2 and the sample
 
 ```bat
 demo\run-demo.bat --REPORT_ID=QUICKSOLVER_ALL7_YTD --REPORT_YEAR=2026 --REPORT_MONTH=10
+demo\run-demo.bat --REPORT_ID=QUICKSOLVER_PERIL13_CSV --REPORT_YEAR=2025 --REPORT_QUARTER=4
 demo\run-demo.bat --CHECK_CONFIG=true
 ```
 
@@ -282,9 +283,9 @@ For a month without surcharges, row 14's message is shown instead of the surchar
 
 | Key | Required | Default | Meaning |
 |---|---|---|---|
-| `template` | yes | | the template, relative to the definition, such as `../templates/quicksolver-all7-ytd.xlsx` |
+| `template` | yes, except for CSV | | the template, relative to the definition, such as `../templates/quicksolver-all7-ytd.xlsx`. A CSV file without one gets the rows as the query gives them ([Section 8.6](#86-csv-files)) |
 | `fileName` | yes | | the file's name, ending with `.xlsx` (`.csv` for a CSV file), with parameters such as `{REPORT_YEAR}` |
-| `type` | | `EXCEL` | the kind of file: `EXCEL` fills an Excel template, `CSV` a CSV template ([Section 8.6](#86-csv-files)) |
+| `type` | | `EXCEL` | the kind of file: `EXCEL` fills an Excel template, `CSV` a CSV template or writes the rows as they are ([Section 8.6](#86-csv-files)) |
 | `maxRows` | | `20000` | the most rows all datasets may have together, at most 1,048,576 (1,000,000 for CSV) |
 | `whenEmpty` | | `PRODUCE` | if no dataset has rows: `PRODUCE`, `SKIP` or `FAIL` |
 | `textFormats` | | ISO formats | how dates look inside text ([Section 8](#8-the-excel-template)) |
@@ -700,6 +701,29 @@ output:
 
 All rows are read before the file is written, as for Excel: `maxRows` can be up to 1,000,000, and a large file needs more memory in `REPORT_JAVA_OPTS`. The demo report `QUICKSOLVER_ALL7_CSV` is a complete example.
 
+**Without a template.** When the file is just the query's rows, leave `template` out. The engine writes a header line with the query's column names, then one line per row with the values in the same order:
+
+```yaml
+datasets:
+  rows: { query: ../sql/quicksolver-peril13-qtr.sql }
+output:
+  type: CSV
+  fileName: "quicksolver_peril13_{REPORT_YEAR}Q{REPORT_QUARTER}.csv"
+  textFormats: { date: MM/dd/yyyy }
+```
+
+```
+COMPANY_CODE,NAIC_NO,POLICY_NO,...,EFFECTIVE_DATE,...,STANDARD_PREMIUM
+01,12345,P-1001,...,10/01/2025,...,1250.00
+```
+
+- The report has **one dataset**, from a **query**, with shape `rows`. Anything else stops the run with exit code 3: a heading, a trailer or totals need a template, and so does an API's answer, whose values can be nested.
+- The header is the column names as the query gives them, so name them with `AS` in the SQL: `holder_name AS "Holder name"`.
+- Values are written as placeholders without a format are: `NULL` is an empty field, a number is never in scientific notation, a date uses `textFormats`. Quoting, formula protection and the `csv` settings are the same as with a template. To format a value, do it in SQL, such as `CAST(amount AS DECIMAL(12,2))` or `CONVERT(char(8), effective_date, 112)` for `20251001`, or use a template.
+- Without rows, the file has the header only (with `whenEmpty: PRODUCE`).
+
+The demo report `QUICKSOLVER_PERIL13_CSV` is an example.
+
 ---
 
 ## 9. File name and destination
@@ -1037,6 +1061,8 @@ For any failed run, find its `trace.id` in the console or Control-M output, and 
 
 **Build and test:** `mvn -Pdemo package` runs every test against H2 in SQL Server mode. `mvn package` builds the jar for the servers, without H2.
 
+**Test data:** every test uses the QuickSolver All7 YTD report and its data: the `premium` and `surcharge` tables, the datasets `dwp`, `surcharge` and `totals`, and the parameters `REPORT_YEAR`, `REPORT_MONTH` and `YTD_START` to `YTD_THROUGH`. `EngineFixture` sets it up, with copies of the demo's templates in `src/test/resources/templates`. A test that needs a different template changes a cell of that copy (`templateCells`). When a demo template changes, copy it there too.
+
 **The schema** (`schema/report-definition.schema.json`) must change with the definition format. `ReportDefinitionSchemaTest` fails if a key or choice is missing, or if the schema and the engine disagree about a mistake. In its patterns, write a backslash as `\x5C`: IntelliJ misreads an escaped one.
 
 **Extension points:**
@@ -1046,10 +1072,10 @@ For any failed run, find its `trace.id` in the console or Control-M output, and 
 | `ReportDefinitionStore` | YAML files | `report.definition-store`, default `yaml` |
 | `ResourceStore` (SQL and templates) | files | `report.resource-store`, default `files` |
 | `DataSourceProvider` | the environment's settings | |
-| `ReportWriter` | Excel template, CSV template, both filled by the template engine | `output.type` in the definition |
+| `ReportWriter` | Excel template, CSV template (or a CSV file of one query's rows, `CsvTable`), all written by the template engine | `output.type` in the definition |
 | `LookupQuery` | a query on a database | |
 | `ApiDatasetReader` | a `GET` with HTTP Basic, JSON rows (`JsonRows`), the path filled by `ApiPath` | `api` in a dataset |
 
 `DatabaseStores` in the tests shows both stores working from database tables.
 
-**The template engine** (`com.tx.template:template-engine`) knows templates and data; this project knows reports. A writer builds the data (`ReportWriter.templateData`), maps the definition's settings to the engine's options, and maps the engine's errors to exit codes: `TemplateSyntaxException` gives 3, any other `TemplateException` gives 2. `CsvTemplateNames` checks a CSV template's names against the definition before any query runs.
+**The template engine** (`com.tx.template:template-engine`) knows templates and data; this project knows reports. A writer builds the data (`ReportWriter.templateData`), maps the definition's settings to the engine's options, and maps the engine's errors to exit codes: `TemplateSyntaxException` gives 3, any other `TemplateException` gives 2. `CsvTemplateNames` checks a CSV template's names against the definition before any query runs. A query's rows come as `QueryRows`, which also has the query's columns, so a CSV file without a template has its header even without rows.

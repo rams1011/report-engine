@@ -328,10 +328,32 @@ public class DefinitionValidator {
         if (csv.bom() && csv.encoding() != ReportDefinition.Encoding.UTF_8) {
             problems.add("output.csv.bom is only for encoding UTF-8");
         }
+        if (output.template() == null) {
+            checkPlainCsv(report, problems);
+            return;
+        }
         String text = read(output.template(), "output.template", resources::readText, problems);
         if (text != null) {
             CsvTemplateNames.problems(CsvTemplate.parse(text, csv.delimiter().character()), parameters, report.datasets())
                     .forEach(problem -> problems.add(output.template() + ", " + problem));
+        }
+    }
+
+    /** Without a template the one dataset is written as it is, with its query's columns as the header. */
+    private static void checkPlainCsv(ReportDefinition report, List<String> problems) {
+        List<Dataset> datasets = report.datasets();
+        if (datasets.size() > 1) {
+            problems.add("output.template is missing; without a template a CSV report has exactly one dataset, but this"
+                    + " one has " + datasets.size());
+        } else if (datasets.size() == 1) {
+            Dataset dataset = datasets.get(0);
+            if (dataset.fromApi()) {
+                problems.add("output.template is missing; without a template the dataset must come from a query, but "
+                        + dataset.name() + " comes from an API");
+            } else if (dataset.shape() == ReportDefinition.Shape.ROW) {
+                problems.add("output.template is missing; without a template the dataset must have shape rows, but "
+                        + dataset.name() + " has shape row");
+            }
         }
     }
 

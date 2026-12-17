@@ -63,7 +63,7 @@ public class DatasetReader {
     /**
      * @param maxRows the most rows there may be; reading stops at the first one too many
      * @param tooMany the message for more rows than that
-     * @return the rows in the query's order, each by column label
+     * @return the rows in the query's order, each by column label ({@link QueryRows}, which also has the columns)
      */
     public List<Map<String, Object>> read(Query query, int maxRows, String tooMany) {
         long started = System.nanoTime();
@@ -72,7 +72,7 @@ public class DatasetReader {
             List<Map<String, Object>> result = readRows(rows, columns, maxRows, tooMany);
             log.info("{}: {} rows in {} s. Columns: {}", StringUtils.capitalize(query.what()), result.size(),
                     RunLog.seconds(started), String.join(", ", columns));
-            return result;
+            return new QueryRows(columns, result);
         });
     }
 

@@ -26,13 +26,13 @@ class EnvironmentTest extends EngineFixture {
 
     @Test
     void eachEnvironmentHasItsOwnFolderAndEachReportItsOwnPath(CapturedOutput console) throws Exception {
-        write("definitions/reports/SALES_QTR.yaml",
-                DEFINITION.replace("target: SALES_REPORTS", "target: SALES_REPORTS, path: \"sales/{REPORT_YEAR}\""));
+        write("definitions/reports/" + ALL7_YTD + ".yaml",
+                DEFINITION.replace("target: FINANCE_REPORTS", "target: FINANCE_REPORTS, path: \"all7/{REPORT_YEAR}\""));
         for (String environment : List.of(ONE, TWO)) {
             environment(environment, "${report.home}/" + environment);
             serverEnvironment(environment.toUpperCase());
-            assertExit(SUCCESS, runSales());
-            assertEquals(List.of(SALES_FILE), files(environment + "/sales/2025"));
+            assertExit(SUCCESS, runAll7());
+            assertEquals(List.of(ALL7_FILE), files(environment + "/all7/2026"));
             assertOut(console, "started in environment " + environment);
         }
         assertNoReport();
@@ -49,7 +49,7 @@ class EnvironmentTest extends EngineFixture {
             "a,b    | may only contain letters"})
     void withoutAValidEnvironmentNothingRuns(String environment, String message, CapturedOutput console) throws Exception {
         serverEnvironment(environment);
-        assertExit(INVALID, runSales());
+        assertExit(INVALID, runAll7());
         assertConsole(console, message);
         assertTrue(log().get(0).at("/message").asString().contains(message), log().toString());
         assertNoReport();
@@ -70,7 +70,7 @@ class EnvironmentTest extends EngineFixture {
         environment(ONE, "${report.home}/" + ONE);
         environment(TWO, "${report.home}/" + TWO);
         serverEnvironment(server);
-        assertExit(exitCode, runSales("--REPORT_ENV=" + job));
+        assertExit(exitCode, runAll7("--REPORT_ENV=" + job));
         assertConsole(console, message);
         for (String environment : List.of(ONE, TWO)) {
             assertEquals(message.endsWith("started in environment " + environment) ? 1 : 0, files(environment).size(), environment);
@@ -87,18 +87,18 @@ class EnvironmentTest extends EngineFixture {
 
     @Test
     void anUnknownDestinationIsFoundBeforeAnyQueryRuns(CapturedOutput console) throws Exception {
-        writeReport(SALES_QTR, DEFINITION.replace(SALES_REPORTS, "OTHER"));
-        assertExit(INVALID, runSales());
+        writeReport(ALL7_YTD, DEFINITION.replace(FINANCE_REPORTS, "OTHER"));
+        assertExit(INVALID, runAll7());
         assertOut(console, "This environment has no destination OTHER");
-        assertFalse(console.getOut().contains("Dataset sales"), console.getOut());
+        assertFalse(console.getOut().contains("Dataset dwp"), console.getOut());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"reports/out", ""})
     void aDestinationNeedsACompletePath(String folder, CapturedOutput console) throws Exception {
         environment(ENVIRONMENT, folder);
-        assertExit(INVALID, runSales());
-        assertConsole(console, "report.destinations.SALES_REPORTS.folder");
+        assertExit(INVALID, runAll7());
+        assertConsole(console, "report.destinations.FINANCE_REPORTS.folder");
     }
 
     @Test

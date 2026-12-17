@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** What can be checked for SQL Server without a server. */
 class ConfiguredDataSourcesTest {
 
-    private static final String REPORT_ID = "SALES";
+    private static final String REPORT_ID = "QUICKSOLVER_ALL7_YTD";
     private static final String H2_NAME = "DB";
     /** Never connected to: the pool connects with the first query. */
     private static final String H2_URL = "jdbc:h2:mem:timeouts";
@@ -47,7 +47,7 @@ class ConfiguredDataSourcesTest {
     void theLogShowsOnlyTheServerAndDatabaseOfAnAddress() {
         assertEquals("jdbc:sqlserver://db:1433;databaseName=policy", ConfiguredDataSources.describeUrl(
                 "jdbc:sqlserver://db:1433;user=x;trustStorePassword=secret; databaseName=policy;integratedSecurity=true"));
-        assertEquals("jdbc:h2:mem:sales", ConfiguredDataSources.describeUrl("jdbc:h2:mem:sales;MODE=MSSQLServer"));
+        assertEquals("jdbc:h2:mem:policy", ConfiguredDataSources.describeUrl("jdbc:h2:mem:policy;MODE=MSSQLServer"));
     }
 
     @Test

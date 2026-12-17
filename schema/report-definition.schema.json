@@ -281,7 +281,7 @@
       "description": "The file the report produces.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["template", "fileName"],
+      "required": ["fileName"],
       "if": { "properties": { "type": { "const": "CSV" } }, "required": ["type"] },
       "then": {
         "properties": {
@@ -290,6 +290,7 @@
         }
       },
       "else": {
+        "required": ["template"],
         "properties": {
           "fileName": { "pattern": "\\.xlsx$" }
         },
@@ -297,7 +298,7 @@
       },
       "properties": {
         "type": {
-          "description": "The kind of file. EXCEL fills an Excel template (used if left out). CSV fills a CSV template, a text file with the same placeholders.",
+          "description": "The kind of file. EXCEL fills an Excel template (used if left out). CSV fills a CSV template, a text file with the same placeholders, or without a template writes the one dataset as it is.",
           "enum": ["EXCEL", "CSV"],
           "default": "EXCEL",
           "x-intellij-enum-metadata": {
@@ -306,7 +307,7 @@
           }
         },
         "template": {
-          "description": "The template, relative to this YAML file: sales.xlsx next to it, or ../templates/sales.csv.tmpl in a folder beside it. It must stay in the vertical's folder, or for a shared report in the definitions folder.",
+          "description": "The template, relative to this YAML file: sales.xlsx next to it, or ../templates/sales.csv.tmpl in a folder beside it. It must stay in the vertical's folder, or for a shared report in the definitions folder. Required for EXCEL. Leave it out for CSV to write the report's one dataset as it is: a header with the query's columns, then a line per row.",
           "type": "string",
           "pattern": "\\S"
         },

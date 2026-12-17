@@ -23,14 +23,15 @@ class DatabaseLoginTest extends EngineFixture {
     private static final String USER = "reader";
     private static final String PASSWORD = "Secret-Pw-4711";
     /** Where the password comes from, as on a server. Spring reads system properties like environment variables. */
-    private static final String PASSWORD_VARIABLE = "SALES_DB_PASSWORD";
+    private static final String PASSWORD_VARIABLE = "POLICY_DB_PASSWORD";
     private static final String FROM_VARIABLE = "${" + PASSWORD_VARIABLE + "}";
-    private static final String SQL_SERVER = "jdbc:sqlserver://db;databaseName=sales";
+    private static final String SQL_SERVER = "jdbc:sqlserver://db;databaseName=policy";
 
     @BeforeEach
     void createUser() throws Exception {
         execute("CREATE USER " + USER + " PASSWORD '" + PASSWORD + "'");
-        execute("GRANT SELECT ON sale TO " + USER);
+        execute("GRANT SELECT ON premium TO " + USER);
+        execute("GRANT SELECT ON surcharge TO " + USER);
     }
 
     @AfterEach
@@ -42,9 +43,9 @@ class DatabaseLoginTest extends EngineFixture {
     void aDataSourceLogsInWithItsUserAndThePasswordFromAVariable(CapturedOutput console) throws Exception {
         login(USER, FROM_VARIABLE);
         System.setProperty(PASSWORD_VARIABLE, PASSWORD);
-        assertExit(SUCCESS, runSales(), console.getAll());
+        assertExit(SUCCESS, runAll7(), console.getAll());
         assertOut(console, "user " + USER);
-        assertEquals(List.of(SALES_FILE), reports());
+        assertEquals(List.of(ALL7_FILE), reports());
         assertPasswordIsNotShown(console);
     }
 
@@ -65,7 +66,7 @@ class DatabaseLoginTest extends EngineFixture {
                   database:
                     connection-timeout: 1s
                 """);
-        assertExit(TEMPORARY_FAILURE, runSales(), console.getAll());
+        assertExit(TEMPORARY_FAILURE, runAll7(), console.getAll());
         assertFalse(console.getAll().contains(wrong), "the password must not be printed");
         assertFalse(log().toString().contains(wrong), "the password must not be logged");
         assertNoReport();
@@ -74,16 +75,16 @@ class DatabaseLoginTest extends EngineFixture {
     @Test
     void aMissingVariableStopsTheEngine(CapturedOutput console) throws Exception {
         login(USER, FROM_VARIABLE);
-        assertExit(INVALID, runSales(), console.getAll());
-        assertConsole(console, "report.datasources." + SALES_DB + ".password uses the variable " + PASSWORD_VARIABLE
+        assertExit(INVALID, runAll7(), console.getAll());
+        assertConsole(console, "report.datasources." + POLICY_DB + ".password uses the variable " + PASSWORD_VARIABLE
                 + ", which is not set");
     }
 
     @Test
     void aUserNeedsAPassword(CapturedOutput console) throws Exception {
         login(USER, "");
-        assertExit(INVALID, runSales(), console.getAll());
-        assertConsole(console, "report.datasources." + SALES_DB + ": set both username and password, or neither");
+        assertExit(INVALID, runAll7(), console.getAll());
+        assertConsole(console, "report.datasources." + POLICY_DB + ": set both username and password, or neither");
     }
 
     @Test
@@ -97,7 +98,7 @@ class DatabaseLoginTest extends EngineFixture {
     void aPasswordInTheAddressPointsToThePasswordSetting() {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> settingsWith(new EngineSettings.Database(SQL_SERVER + ";password=" + PASSWORD, null, null)));
-        assertTrue(refused.getMessage().endsWith("use report.datasources." + SALES_DB + ".password"), refused.getMessage());
+        assertTrue(refused.getMessage().endsWith("use report.datasources." + POLICY_DB + ".password"), refused.getMessage());
         assertFalse(refused.getMessage().contains(PASSWORD));
     }
 
@@ -109,7 +110,7 @@ class DatabaseLoginTest extends EngineFixture {
     }
 
     private static EngineSettings settingsWith(EngineSettings.Database database) {
-        return new EngineSettings(TestSettings.ENVIRONMENT, null, Map.of(SALES_DB, database), Map.of(), Map.of(),
+        return new EngineSettings(TestSettings.ENVIRONMENT, null, Map.of(POLICY_DB, database), Map.of(), Map.of(),
                 TestSettings.DATABASE, Map.of());
     }
 

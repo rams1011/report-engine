@@ -26,94 +26,100 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/** Parameters of the All7 YTD report and its kind, resolved from inputs, settings, lookups and expressions. */
 class ParameterResolverTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 2, 3, 4, 5);
-    private static final String REPORT_ID = "R";
-    private static final String LOOKUP_FILE = "q.sql";
+    private static final String REPORT_ID = "QUICKSOLVER_ALL7_YTD";
+    private static final String LOOKUP_FILE = "sql/ytd-start.sql";
 
     @Test
     void convertsEveryType() {
-        Map<String, Object> values = resolve(Map.of("S", "007", "I", "7", "L", "9876543210", "D", "1.50", "B", "TRUE",
-                        "DAY", "20261031", "AT", "2026-10-31T14:30:00"),
-                input("S", ParameterType.STRING), input("I", ParameterType.INTEGER), input("L", ParameterType.LONG),
-                input("D", ParameterType.BIG_DECIMAL), input("B", ParameterType.BOOLEAN),
-                input("DAY", ParameterType.LOCAL_DATE), input("AT", ParameterType.LOCAL_DATE_TIME));
-        assertEquals(Map.of(ReportDefinition.REPORT_ID, REPORT_ID, "S", "007", "I", 7, "L", 9876543210L, "D", new BigDecimal("1.50"), "B", true,
-                "DAY", LocalDate.of(2026, 10, 31), "AT", LocalDateTime.of(2026, 10, 31, 14, 30)), values);
+        Map<String, Object> values = resolve(Map.of("COMPANY_CD", "01", "REPORT_MONTH", "10", "WRITTEN_PREMIUM", "9876543210",
+                        "DIA_RATE", "2.36", "SNAPSHOT", "TRUE", "YTD_END", "20261031", "RUN_TIMESTAMP", "2026-10-31T14:30:00"),
+                input("COMPANY_CD", ParameterType.STRING), input("REPORT_MONTH", ParameterType.INTEGER),
+                input("WRITTEN_PREMIUM", ParameterType.LONG), input("DIA_RATE", ParameterType.BIG_DECIMAL),
+                input("SNAPSHOT", ParameterType.BOOLEAN), input("YTD_END", ParameterType.LOCAL_DATE),
+                input("RUN_TIMESTAMP", ParameterType.LOCAL_DATE_TIME));
+        assertEquals(Map.of(ReportDefinition.REPORT_ID, REPORT_ID, "COMPANY_CD", "01", "REPORT_MONTH", 10, "WRITTEN_PREMIUM", 9876543210L,
+                "DIA_RATE", new BigDecimal("2.36"), "SNAPSHOT", true, "YTD_END", LocalDate.of(2026, 10, 31),
+                "RUN_TIMESTAMP", LocalDateTime.of(2026, 10, 31, 14, 30)), values);
     }
 
     @Test
     void usesEverySource() {
-        Map<String, Object> values = resolve(Map.of("YEAR", "2025"), input("YEAR", ParameterType.INTEGER),
-                parameter("PERIL", ParameterType.INTEGER, ParameterSource.FIXED).value("13").build(),
+        Map<String, Object> values = resolve(Map.of("REPORT_YEAR", "2026"), input("REPORT_YEAR", ParameterType.INTEGER),
+                parameter("REPORT_MONTH", ParameterType.INTEGER, ParameterSource.FIXED).value("10").build(),
                 parameter("RUN_TIMESTAMP", ParameterType.LOCAL_DATE_TIME, ParameterSource.SYSTEM).build(),
-                derived("START", ParameterType.LOCAL_DATE, "yearStart(YEAR)"));
-        assertEquals(Map.of(ReportDefinition.REPORT_ID, REPORT_ID, "YEAR", 2025, "PERIL", 13, "RUN_TIMESTAMP", NOW, "START", LocalDate.of(2025, 1, 1)), values);
+                derived("YTD_START", ParameterType.LOCAL_DATE, "yearStart(REPORT_YEAR)"));
+        assertEquals(Map.of(ReportDefinition.REPORT_ID, REPORT_ID, "REPORT_YEAR", 2026, "REPORT_MONTH", 10, "RUN_TIMESTAMP", NOW,
+                "YTD_START", LocalDate.of(2026, 1, 1)), values);
     }
 
     @Test
     void emptyValueCountsAsMissing() {
-        Parameter withDefault = parameter("A", ParameterType.INTEGER, ParameterSource.INPUT).defaultValue("5").build();
-        assertEquals(5, resolve(Map.of("A", ""), withDefault).get("A"));
-        assertNull(resolve(Map.of("A", ""), input("A", ParameterType.INTEGER)).get("A"));
+        Parameter withDefault = parameter("REPORT_MONTH", ParameterType.INTEGER, ParameterSource.INPUT).defaultValue("10").build();
+        assertEquals(10, resolve(Map.of("REPORT_MONTH", ""), withDefault).get("REPORT_MONTH"));
+        assertNull(resolve(Map.of("REPORT_MONTH", ""), input("REPORT_MONTH", ParameterType.INTEGER)).get("REPORT_MONTH"));
     }
 
     @Test
     void reportsAllProblemsTogether() {
-        Parameter year = parameter("YEAR", ParameterType.INTEGER, ParameterSource.INPUT).required().build();
-        Parameter quarter = parameter("QUARTER", ParameterType.INTEGER, ParameterSource.INPUT).required()
-                .range(1, 4).build();
+        Parameter year = parameter("REPORT_YEAR", ParameterType.INTEGER, ParameterSource.INPUT).required().build();
+        Parameter month = parameter("REPORT_MONTH", ParameterType.INTEGER, ParameterSource.INPUT).required()
+                .range(1, 12).build();
         ReportException failure = assertThrows(ReportException.class, () -> resolve(
-                Map.of("QUARTER", "5", "DAY", "31.10.2026", "YAER", "2025"),
-                year, quarter, input("DAY", ParameterType.LOCAL_DATE), derived("TEXT", ParameterType.STRING, "yearStart(2025)")));
+                Map.of("REPORT_MONTH", "13", "YTD_END", "31.10.2026", "REPORT_YAER", "2026"),
+                year, month, input("YTD_END", ParameterType.LOCAL_DATE), derived("YTD_THROUGH", ParameterType.STRING, "yearStart(2026)")));
         assertEquals(ExitCode.INVALID, failure.exitCode());
-        for (String expected : List.of("YAER is not an input parameter", "YEAR: is required", "QUARTER: 5 is above the maximum of 4",
-                "DAY: '31.10.2026' is not a date", "TEXT: yearStart(2025) does not give a String")) {
+        for (String expected : List.of("REPORT_YAER is not an input parameter", "REPORT_YEAR: is required",
+                "REPORT_MONTH: 13 is above the maximum of 12", "YTD_END: '31.10.2026' is not a date",
+                "YTD_THROUGH: yearStart(2026) does not give a String")) {
             assertTrue(failure.getMessage().contains(expected), expected + " not in " + failure.getMessage());
         }
     }
 
     @Test
     void controlMCannotChangeAFixedValue() {
-        Parameter peril = parameter("PERIL", ParameterType.INTEGER, ParameterSource.FIXED).value("13").build();
-        assertThrows(ReportException.class, () -> resolve(Map.of("PERIL", "14"), peril));
+        Parameter month = parameter("REPORT_MONTH", ParameterType.INTEGER, ParameterSource.FIXED).value("10").build();
+        assertThrows(ReportException.class, () -> resolve(Map.of("REPORT_MONTH", "11"), month));
     }
 
     @Test
     void aListIsWrittenWithCommas() {
-        Parameter states = parameter("STATES", ParameterType.STRING, ParameterSource.INPUT).multiple().pattern("[A-Z]{2}").build();
-        Map<String, Object> values = resolve(Map.of("STATES", "MA, NH"), states, derived("TEXT", ParameterType.STRING, "join(STATES, ' + ')"));
-        assertEquals(Map.of(ReportDefinition.REPORT_ID, REPORT_ID, "STATES", List.of("MA", "NH"), "TEXT", "MA + NH"), values);
-        assertProblem("has an empty value", () -> resolve(Map.of("STATES", "MA,,NH"), states));
-        assertProblem("'Nh' does not match the pattern", () -> resolve(Map.of("STATES", "MA,Nh"), states));
-        assertProblem("at most 2000", () -> resolve(Map.of("STATES", "MA" + ",MA".repeat(2000)), states));
+        Parameter companies = parameter("COMPANIES", ParameterType.STRING, ParameterSource.INPUT).multiple().pattern("[0-9]{2}").build();
+        Map<String, Object> values = resolve(Map.of("COMPANIES", "01, 02"), companies,
+                derived("COMPANY_TEXT", ParameterType.STRING, "join(COMPANIES, ' + ')"));
+        assertEquals(Map.of(ReportDefinition.REPORT_ID, REPORT_ID, "COMPANIES", List.of("01", "02"), "COMPANY_TEXT", "01 + 02"), values);
+        assertProblem("has an empty value", () -> resolve(Map.of("COMPANIES", "01,,02"), companies));
+        assertProblem("'2' does not match the pattern", () -> resolve(Map.of("COMPANIES", "01,2"), companies));
+        assertProblem("at most 2000", () -> resolve(Map.of("COMPANIES", "01" + ",01".repeat(2000)), companies));
     }
 
     @Test
     void onlyAllowedValuesAreAccepted() {
-        Parameter rate = parameter("RATE", ParameterType.BIG_DECIMAL, ParameterSource.INPUT).allowed("1.5", "2").build();
-        assertEquals(new BigDecimal("1.50"), resolve(Map.of("RATE", "1.50"), rate).get("RATE"));
-        assertProblem("RATE: '3' is not one of 1.5, 2", () -> resolve(Map.of("RATE", "3"), rate));
+        Parameter rate = parameter("DIA_RATE", ParameterType.BIG_DECIMAL, ParameterSource.INPUT).allowed("2.36", "2.4").build();
+        assertEquals(new BigDecimal("2.40"), resolve(Map.of("DIA_RATE", "2.40"), rate).get("DIA_RATE"));
+        assertProblem("DIA_RATE: '3' is not one of 2.36, 2.4", () -> resolve(Map.of("DIA_RATE", "3"), rate));
     }
 
     @Test
     void aFixedValueCanBeOverriddenOnlyIfItSaysSo() {
-        Parameter peril = parameter("PERIL", ParameterType.INTEGER, ParameterSource.FIXED).value("13").overridable().build();
-        assertEquals(14, resolve(Map.of("PERIL", "14"), peril).get("PERIL"));
-        assertEquals(13, resolve(Map.of("PERIL", ""), peril).get("PERIL"));
+        Parameter month = parameter("REPORT_MONTH", ParameterType.INTEGER, ParameterSource.FIXED).value("10").overridable().build();
+        assertEquals(11, resolve(Map.of("REPORT_MONTH", "11"), month).get("REPORT_MONTH"));
+        assertEquals(10, resolve(Map.of("REPORT_MONTH", ""), month).get("REPORT_MONTH"));
     }
 
     @Test
     void environmentValuesComeFromTheServerOnly() {
-        assertEquals(List.of("MA", "NH"), resolve(Map.of(),
-                parameter("REGION", ParameterType.STRING, ParameterSource.ENVIRONMENT).multiple().build()).get("REGION"));
-        assertProblem("report.parameters.OTHER is not in this server's settings",
-                () -> resolve(Map.of(), parameter("OTHER", ParameterType.STRING, ParameterSource.ENVIRONMENT).build()));
-        assertProblem("BAD: 'x' is not a whole number",
-                () -> resolve(Map.of(), parameter("BAD", ParameterType.INTEGER, ParameterSource.ENVIRONMENT).build()));
-        assertProblem("REGION is not an input parameter", () -> resolve(Map.of("REGION", "VT"),
-                parameter("REGION", ParameterType.STRING, ParameterSource.ENVIRONMENT).build()));
+        assertEquals(List.of("01", "02"), resolve(Map.of(),
+                parameter("COMPANIES", ParameterType.STRING, ParameterSource.ENVIRONMENT).multiple().build()).get("COMPANIES"));
+        assertProblem("report.parameters.COMPANY_CD is not in this server's settings",
+                () -> resolve(Map.of(), parameter("COMPANY_CD", ParameterType.STRING, ParameterSource.ENVIRONMENT).build()));
+        assertProblem("REPORT_MONTH: 'x' is not a whole number",
+                () -> resolve(Map.of(), parameter("REPORT_MONTH", ParameterType.INTEGER, ParameterSource.ENVIRONMENT).build()));
+        assertProblem("COMPANIES is not an input parameter", () -> resolve(Map.of("COMPANIES", "03"),
+                parameter("COMPANIES", ParameterType.STRING, ParameterSource.ENVIRONMENT).build()));
     }
 
     @Test
@@ -132,13 +138,14 @@ class ParameterResolverTest {
 
     @Test
     void noLookupRunsWhileAnInputIsWrong() {
-        Parameter month = parameter("MONTH", ParameterType.INTEGER, ParameterSource.LOOKUP).query(LOOKUP_FILE).build();
+        Parameter month = parameter("REPORT_MONTH", ParameterType.INTEGER, ParameterSource.LOOKUP).query(LOOKUP_FILE).build();
         // The wrong input comes after the lookup; the lookup of this test fails if it is asked for a value.
-        assertProblem("YEAR: 'x' is not a whole number", () -> resolve(Map.of("YEAR", "x"), month, input("YEAR", ParameterType.INTEGER)));
+        assertProblem("REPORT_YEAR: 'x' is not a whole number", () -> resolve(Map.of("REPORT_YEAR", "x"), month,
+                input("REPORT_YEAR", ParameterType.INTEGER)));
     }
 
     private static Object lookup(ParameterType type, Object found) {
-        return resolve(Map.of(), found, parameter("L", type, ParameterSource.LOOKUP).query(LOOKUP_FILE).build()).get("L");
+        return resolve(Map.of(), found, parameter("YTD_START", type, ParameterSource.LOOKUP).query(LOOKUP_FILE).build()).get("YTD_START");
     }
 
     private static void assertProblem(String expected, Executable action) {
@@ -152,12 +159,12 @@ class ParameterResolverTest {
 
     /** @param found what a lookup query finds; {@code null} if none may run */
     private static Map<String, Object> resolve(Map<String, String> inputs, Object found, Parameter... parameters) {
-        EngineSettings settings = TestSettings.withParameters(Map.of("REGION", "MA,NH", "BAD", "x"));
+        EngineSettings settings = TestSettings.withParameters(Map.of("COMPANIES", "01,02", "REPORT_MONTH", "x"));
         LookupQuery lookups = (report, parameter, earlier) -> {
             assertNotNull(found, "no query may run");
             return new LookupQuery.Row(List.of("VALUE"), List.of(found));
         };
         return new ParameterResolver(settings, lookups).resolve(
-                new ReportDefinition(REPORT_ID, "o", "DB", TestSettings.DATABASE, List.of(parameters), List.of(), null, null), inputs, NOW);
+                new ReportDefinition(REPORT_ID, "finance-reports", "POLICY_DB", TestSettings.DATABASE, List.of(parameters), List.of(), null, null), inputs, NOW);
     }
 }

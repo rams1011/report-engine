@@ -1,0 +1,6 @@
+H,QUICKSOLVER_ALL7,{{YTD_START:yyyyMMdd}},{{YTD_END:yyyyMMdd}},{{RUN_TIMESTAMP:yyyyMMddHHmmss}}
+Record,Company,Written premium,DIA rate
+{{#each dwp}}
+D,{{COMPANY_CD}},{{WRITTEN_PREMIUM:0.00}},{{DIA_RATE}}
+{{/each}}
+T,{{totals.COMPANIES}},{{totals.WRITTEN_PREMIUM:0.00}},

@@ -19,67 +19,80 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A report with a list, a server's value and a lookup, defined in YAML files and in database tables. */
+/**
+ * The All7 YTD report for a list of companies, with a server's value and a lookup, defined in YAML files and in
+ * database tables. The year to date starts with the first premium of the server's company.
+ */
 class ParametersAndStoresTest extends EngineFixture {
+
+    private static final String REPORT_ID = "QUICKSOLVER_ALL7_COMPANIES";
 
     private static final String REPORT = """
             formatVersion: 1
-            reportId: SALES_OPEN
-            owner: finance
+            reportId: QUICKSOLVER_ALL7_COMPANIES
+            owner: finance-reports
             database:
-              datasource: SALES_DB
+              datasource: POLICY_DB
             parameters:
-              - { name: ITEMS,        type: String,    source: input, required: true, multiple: true }
-              - { name: REGION,       type: String,    source: environment }
-              - { name: PERIOD_START, type: LocalDate, source: lookup, query: ../sql/open-period.sql }
-              - { name: PERIOD_END,   type: LocalDate, source: derived, expression: "quarterEnd(2025, 4)" }
-              - { name: ITEM_TEXT,    type: String,    source: derived, expression: "join(ITEMS, '-')" }
+              - { name: COMPANIES,     type: String,        source: input, required: true, multiple: true }
+              - { name: COMPANY_CD,    type: String,        source: environment }
+              - { name: RUN_TIMESTAMP, type: LocalDateTime, source: system }
+              - { name: YTD_START,     type: LocalDate,     source: lookup, query: ../sql/ytd-start.sql }
+              - { name: YTD_END,       type: LocalDate,     source: derived, expression: "monthEnd(2026, 10)" }
+              - { name: YTD_THROUGH,   type: String,        source: derived, expression: "format(YTD_END, 'MM/yyyy')" }
+              - { name: COMPANY_TEXT,  type: String,        source: derived, expression: "join(COMPANIES, '-')" }
             datasets:
-              sales: { query: ../sql/items.sql }
+              dwp:       { query: ../sql/all7-dwp-companies.sql }
+              surcharge: { query: ../sql/all7-surcharge.sql }
             output:
               type: EXCEL
-              template: ../templates/sales.xlsx
-              fileName: "{ITEM_TEXT}.xlsx"
-            destination: { target: SALES_REPORTS }
+              template: ../templates/quicksolver-all7-ytd.xlsx
+              fileName: "{COMPANY_TEXT}.xlsx"
+            destination: { target: FINANCE_REPORTS }
             """;
 
-    private static final String[] RUN = {"--REPORT_ID=SALES_OPEN", "--ITEMS=Laptop,Mouse,Too early"};
+    private static final String[] RUN = {"--REPORT_ID=" + REPORT_ID, "--COMPANIES=01,02,03"};
+    private static final String FILE = "01-02-03.xlsx";
+    /** From March, the first premium of company 02: only October's premium of company 01, and no surcharge of it. */
+    private static final List<List<String>> FROM_MARCH = List.of(premium("01", "$50,000.50", "2.36"),
+            premium("02", "$80,000.00", "2.38"), surcharge("02", "$595.50", "Audit surcharge"));
 
     @BeforeEach
     void addReport() throws Exception {
-        writeReport("SALES_OPEN", REPORT);
-        writeSql("items.sql", QUERY.replace("WHERE ", "WHERE item IN (:ITEMS) AND"));
-        writeSql("open-period.sql", "SELECT starts_on FROM period WHERE region = :REGION");
-        appendSettings("  parameters:\n    REGION: \"007\"\n    OTHER_VALUE: \"1\"\n");
-        execute("CREATE TABLE period(region VARCHAR(3), starts_on DATE)");
-        execute("INSERT INTO period VALUES ('007', '2025-10-01')");
+        writeReport(REPORT_ID, REPORT);
+        writeSql("all7-dwp-companies.sql", DWP_QUERY.replace("WHERE ", "WHERE company_cd IN (:COMPANIES) AND "));
+        writeSql("ytd-start.sql", "SELECT premium_month FROM premium WHERE company_cd = :COMPANY_CD");
+        appendSettings("  parameters:\n    COMPANY_CD: \"02\"\n    REPORT_MONTH: \"10\"\n");
     }
 
     @Test
     void bothStoresGiveTheSameReport() throws Exception {
         assertExit(SUCCESS, run(RUN));
-        List<List<String>> fromYaml = rows("Laptop-Mouse-Too early.xlsx");
-        assertEquals(List.of(List.of("Laptop", "700"), List.of("Mouse", "20.5")), fromYaml.subList(2, 4));
-        assertEquals(4, fromYaml.size());
+        List<List<String>> fromYaml = rows(FILE);
+        assertEquals(FROM_MARCH, dataRows(FILE));
 
         moveToDatabase();
         assertExit(SUCCESS, run(RUN));
-        assertEquals(fromYaml, rows("Laptop-Mouse-Too early.xlsx"));
+        List<List<String>> fromDatabase = rows(FILE);
+        assertEquals(FROM_MARCH, dataRows(FILE));
+        assertEquals(fromYaml.size(), fromDatabase.size());
         assertExit(SUCCESS, checkConfig());
     }
 
     @Test
     void aSettingWithAnUnderscoreIsFound() throws Exception {
-        writeReport("SALES_OPEN", REPORT.replace("datasets:",
-                "  - { name: OTHER_VALUE, type: Integer, source: environment }\ndatasets:"));
+        writeReport(REPORT_ID, REPORT
+                .replace("  - { name: YTD_END,", "  - { name: REPORT_MONTH, type: Integer, source: environment }\n  - { name: YTD_END,")
+                .replace("monthEnd(2026, 10)", "monthEnd(2026, REPORT_MONTH)"));
         assertExit(SUCCESS, run(RUN));
+        assertEquals(FROM_MARCH, dataRows(FILE));
     }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "DELETE FROM period                                   | sql/open-period.sql must give one row, but gave none",
-            "INSERT INTO period VALUES ('007', '2025-11-01')      | sql/open-period.sql must give one row, but gave several",
-            "UPDATE period SET starts_on = NULL                   | gave no value (NULL)"})
+            "DELETE FROM premium WHERE company_cd = '02'                       | sql/ytd-start.sql must give one row, but gave none",
+            "INSERT INTO premium VALUES ('02', '2026-04-01', 1, 2.38)          | sql/ytd-start.sql must give one row, but gave several",
+            "UPDATE premium SET premium_month = NULL WHERE company_cd = '02'   | gave no value (NULL)"})
     void aLookupMustFindExactlyOneValue(String change, String message, CapturedOutput console) throws Exception {
         execute(change);
         assertExit(INVALID, run(RUN));
@@ -89,37 +102,39 @@ class ParametersAndStoresTest extends EngineFixture {
 
     @Test
     void aLookupWithOneColumnNeedsNoColumnName() throws Exception {
-        writeSql("open-period.sql", "SELECT MAX(starts_on) FROM period WHERE region = :REGION");
+        writeSql("ytd-start.sql", "SELECT MAX(premium_month) FROM premium WHERE company_cd = :COMPANY_CD");
         assertExit(SUCCESS, run(RUN));
+        assertEquals(FROM_MARCH, dataRows(FILE));
     }
 
     @Test
     void oneQueryFillsSeveralParametersAndRunsOnce(CapturedOutput console) throws Exception {
-        writeReport("SALES_OPEN", REPORT.replace(
-                "  - { name: PERIOD_END,   type: LocalDate, source: derived, expression: \"quarterEnd(2025, 4)\" }",
-                "  - { name: PERIOD_END,   type: LocalDate, source: lookup, query: ../sql/open-period.sql }\n"
-                        + "  - { name: SECRET,       type: String,    source: lookup, query: ../sql/open-period.sql, sensitive: true }"));
-        writeSql("open-period.sql", """
-                SELECT starts_on AS period_start, DATEADD(DAY, 91, starts_on) AS PERIOD_END, CONCAT(region, 'x9') AS Secret, region
-                FROM   period WHERE region = :REGION""");
+        writeReport(REPORT_ID, REPORT.replace(
+                "  - { name: YTD_END,       type: LocalDate,     source: derived, expression: \"monthEnd(2026, 10)\" }",
+                "  - { name: YTD_END,       type: LocalDate,     source: lookup, query: ../sql/ytd-start.sql }\n"
+                        + "  - { name: SECRET,        type: String,        source: lookup, query: ../sql/ytd-start.sql, sensitive: true }"));
+        writeSql("ytd-start.sql", """
+                SELECT premium_month AS ytd_start, DATEADD(DAY, 244, premium_month) AS YTD_END, CONCAT(company_cd, 'x9') AS Secret,
+                       company_cd
+                FROM   premium WHERE company_cd = :COMPANY_CD""");
         assertExit(SUCCESS, run(RUN));
         String out = console.getOut();
-        assertEquals(List.of(List.of("Laptop", "700"), List.of("Mouse", "20.5")), rows("Laptop-Mouse-Too early.xlsx").subList(2, 4));
-        assertTrue(out.contains("PERIOD_START = 2025-10-01 (lookup)"), out);
-        assertTrue(out.contains("PERIOD_END = 2025-12-31 (lookup)"), out);
+        assertEquals(FROM_MARCH, dataRows(FILE));
+        assertTrue(out.contains("YTD_START = 2026-03-01 (lookup)"), out);
+        assertTrue(out.contains("YTD_END = 2026-10-31 (lookup)"), out);
         assertTrue(out.contains("SECRET = (hidden) (lookup)"), out);
-        assertFalse(out.contains("007x9"), out);
-        assertEquals(1, out.split("running sql/open-period.sql", -1).length - 1, out);
-        assertTrue(out.contains("Lookup PERIOD_START, PERIOD_END, SECRET: running sql/open-period.sql"), out);
+        assertFalse(out.contains("02x9"), out);
+        assertEquals(1, out.split("running sql/ytd-start.sql", -1).length - 1, out);
+        assertTrue(out.contains("Lookup YTD_START, YTD_END, SECRET: running sql/ytd-start.sql"), out);
     }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "SELECT region, starts_on FROM period                    | sql/open-period.sql gives the columns REGION, STARTS_ON, but none is called PERIOD_START",
-            "SELECT starts_on AS period_start, region AS PERIOD_START FROM period | sql/open-period.sql gives the column PERIOD_START twice",
-            "SELECT NULL AS PERIOD_START, region FROM period         | sql/open-period.sql gave no value (NULL)"})
+            "SELECT company_cd, premium_month FROM premium WHERE company_cd = '02' | sql/ytd-start.sql gives the columns COMPANY_CD, PREMIUM_MONTH, but none is called YTD_START",
+            "SELECT premium_month AS ytd_start, company_cd AS YTD_START FROM premium WHERE company_cd = '02' | sql/ytd-start.sql gives the column YTD_START twice",
+            "SELECT NULL AS YTD_START, company_cd FROM premium WHERE company_cd = '02' | sql/ytd-start.sql gave no value (NULL)"})
     void aLookupWithSeveralColumnsNeedsOneNamedLikeIt(String query, String message, CapturedOutput console) throws Exception {
-        writeSql("open-period.sql", query);
+        writeSql("ytd-start.sql", query);
         assertExit(INVALID, run(RUN));
         assertOut(console, message);
         assertNoReport();
@@ -127,9 +142,9 @@ class ParametersAndStoresTest extends EngineFixture {
 
     @Test
     void aFailedLookupQueryGivesExitCode2(CapturedOutput console) throws Exception {
-        execute("DROP TABLE period");
+        execute("DROP TABLE premium");
         assertExit(REPORT_FAILURE, run(RUN));
-        assertOut(console, "The query of lookup PERIOD_START failed");
+        assertOut(console, "The query of lookup YTD_START failed");
     }
 
     /** The definitions folder is deleted, so nothing can still come from files. */
@@ -137,17 +152,23 @@ class ParametersAndStoresTest extends EngineFixture {
         for (String table : DatabaseStores.TABLES.split(";\n")) {
             execute(table);
         }
-        execute("INSERT INTO report VALUES ('SALES_OPEN', 'finance', 'SALES_DB', 'templates/sales.xlsx', '{ITEM_TEXT}.xlsx', 'SALES_REPORTS')");
+        execute("INSERT INTO report VALUES ('" + REPORT_ID + "', 'finance-reports', 'POLICY_DB', 'templates/" + TEMPLATE
+                + "', '{COMPANY_TEXT}.xlsx', 'FINANCE_REPORTS')");
         execute("""
                 INSERT INTO report_parameter VALUES
-                  ('SALES_OPEN', 1, 'ITEMS',        'STRING',     'INPUT',       TRUE,  TRUE,  NULL, NULL, NULL),
-                  ('SALES_OPEN', 2, 'REGION',       'STRING',     'ENVIRONMENT', FALSE, FALSE, NULL, NULL, NULL),
-                  ('SALES_OPEN', 3, 'PERIOD_START', 'LOCAL_DATE', 'LOOKUP',      FALSE, FALSE, NULL, NULL, 'sql/open-period.sql'),
-                  ('SALES_OPEN', 4, 'PERIOD_END',   'LOCAL_DATE', 'DERIVED',     FALSE, FALSE, NULL, 'quarterEnd(2025, 4)', NULL),
-                  ('SALES_OPEN', 5, 'ITEM_TEXT',    'STRING',     'DERIVED',     FALSE, FALSE, NULL, 'join(ITEMS, ''-'')', NULL)""");
-        execute("INSERT INTO report_dataset VALUES ('SALES_OPEN', 1, 'sales', 'sql/items.sql')");
+                  ('%1$s', 1, 'COMPANIES',     'STRING',          'INPUT',       TRUE,  TRUE,  NULL, NULL, NULL),
+                  ('%1$s', 2, 'COMPANY_CD',    'STRING',          'ENVIRONMENT', FALSE, FALSE, NULL, NULL, NULL),
+                  ('%1$s', 3, 'RUN_TIMESTAMP', 'LOCAL_DATE_TIME', 'SYSTEM',      FALSE, FALSE, NULL, NULL, NULL),
+                  ('%1$s', 4, 'YTD_START',     'LOCAL_DATE',      'LOOKUP',      FALSE, FALSE, NULL, NULL, 'sql/ytd-start.sql'),
+                  ('%1$s', 5, 'YTD_END',       'LOCAL_DATE',      'DERIVED',     FALSE, FALSE, NULL, 'monthEnd(2026, 10)', NULL),
+                  ('%1$s', 6, 'YTD_THROUGH',   'STRING',          'DERIVED',     FALSE, FALSE, NULL, 'format(YTD_END, ''MM/yyyy'')', NULL),
+                  ('%1$s', 7, 'COMPANY_TEXT',  'STRING',          'DERIVED',     FALSE, FALSE, NULL, 'join(COMPANIES, ''-'')', NULL)"""
+                .formatted(REPORT_ID));
+        execute("INSERT INTO report_dataset VALUES ('" + REPORT_ID + "', 1, 'dwp', 'sql/all7-dwp-companies.sql'), ('"
+                + REPORT_ID + "', 2, 'surcharge', 'sql/all7-surcharge.sql')");
         Path definitions = home.resolve("definitions");
-        for (String name : List.of("sql/items.sql", "sql/open-period.sql", "templates/sales.xlsx")) {
+        for (String name : List.of("sql/all7-dwp-companies.sql", "sql/all7-surcharge.sql", "sql/ytd-start.sql",
+                "templates/" + TEMPLATE)) {
             try (PreparedStatement insert = database.prepareStatement("INSERT INTO report_resource VALUES (?, ?)")) {
                 insert.setString(1, name);
                 insert.setBytes(2, Files.readAllBytes(definitions.resolve(name)));

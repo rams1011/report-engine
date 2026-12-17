@@ -15,22 +15,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/** Destination folders such as the All7 YTD report's all7/{REPORT_YEAR}. */
 class FolderPatternTest {
 
     private static final Map<String, Parameter> PARAMETERS = byName(
-            input("YEAR", ParameterType.INTEGER),
-            input("STATE", ParameterType.STRING));
+            input("REPORT_YEAR", ParameterType.INTEGER),
+            input("COMPANY_CD", ParameterType.STRING));
 
     @Test
     void fillsEachFolder() {
-        FolderPattern pattern = new FolderPattern("all7/{YEAR}\\{STATE} x");
+        FolderPattern pattern = new FolderPattern("all7/{REPORT_YEAR}\\{COMPANY_CD} ytd");
         assertEquals(List.of(), pattern.problems(PARAMETERS));
-        assertEquals(List.of("all7", "2026", "MA x"), pattern.fill(Map.of("YEAR", 2026, "STATE", "MA")));
+        assertEquals(List.of("all7", "2026", "01 ytd"), pattern.fill(Map.of("REPORT_YEAR", 2026, "COMPANY_CD", "01")));
         assertEquals(List.of(), new FolderPattern(null).fill(Map.of()));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"..", "a/../b", "/a", "a/", "a//b", "C:/a", "\\\\server\\share", "a/...", "a. /b", "{OTHER}"})
+    @ValueSource(strings = {"..", "a/../b", "/a", "a/", "a//b", "C:/a", "\\\\server\\share", "a/...", "a. /b", "{UNKNOWN}"})
     void findsProblems(String pattern) {
         assertFalse(new FolderPattern(pattern).problems(PARAMETERS).isEmpty());
     }
@@ -38,6 +39,6 @@ class FolderPatternTest {
     @ParameterizedTest
     @ValueSource(strings = {"..", ".", ". .", "a/b", "..\\x", "C:", " "})
     void aValueCannotLeaveTheDestination(String value) {
-        assertThrows(IllegalArgumentException.class, () -> new FolderPattern("{STATE}/x").fill(Map.of("STATE", value)));
+        assertThrows(IllegalArgumentException.class, () -> new FolderPattern("{COMPANY_CD}/x").fill(Map.of("COMPANY_CD", value)));
     }
 }

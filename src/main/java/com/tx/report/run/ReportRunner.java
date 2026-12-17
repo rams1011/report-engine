@@ -158,7 +158,9 @@ public class ReportRunner {
     private Path write(Prepared run, Map<String, List<Map<String, Object>>> data) {
         long started = System.nanoTime();
         ReportWriter writer = ReportWriter.of(writers, run.report().output().type());
-        log.info("Writing {} from template {} to destination {} ({})", run.fileName(), run.report().output().template(),
+        String template = run.report().output().template();
+        log.info("Writing {} {} to destination {} ({})", run.fileName(), template != null ? "from template " + template
+                        : "with the columns of dataset " + run.report().datasets().get(0).name() + ", without a template",
                 run.report().destination().target(), run.folder());
         Path file = destinations.write(run.folder(), run.fileName(), out -> writer.write(run.report(), run.values(), data, out));
         log.info("File written in {} s, {} KB", RunLog.seconds(started), (file.toFile().length() + BYTES_PER_KB - 1) / BYTES_PER_KB);

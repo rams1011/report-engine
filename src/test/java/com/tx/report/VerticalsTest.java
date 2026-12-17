@@ -14,31 +14,42 @@ import static com.tx.report.run.ExitCode.SUCCESS;
 import static com.tx.report.run.ExitCode.INVALID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Reports in the shared definitions folder, in a folder per vertical, and in folders of any depth, side by side. */
+/**
+ * All7 YTD reports in the shared definitions folder, in a folder per vertical, and in folders of any depth, side by
+ * side. Finance has the fixture's report; DIA has its own for company 02, and one stays shared.
+ */
 class VerticalsTest extends EngineFixture {
 
-    /** The fixture's report moves to finance; claims gets its own, and one stays shared. */
+    private static final String DIA_REPORT = "QUICKSOLVER_ALL7_DIA";
+    private static final String SHARED_REPORT = "QUICKSOLVER_ALL7_SHARED";
+    private static final String DIA_FILE = "quicksolver_all7_dia_202610.xlsx";
+    /** Only company 02's premium, then every surcharge. */
+    private static final List<String> COMPANY_02 = premium("02", "$80,000.00", "2.38");
+
+    /** The fixture's report moves to finance; DIA gets its own, and one stays shared. */
     @BeforeEach
     void verticals() throws IOException {
-        for (String name : List.of("reports/SALES_QTR.yaml", "sql/sales.sql", "templates/sales.xlsx")) {
+        for (String name : List.of("reports/" + ALL7_YTD + ".yaml", "sql/all7-dwp.sql", "sql/all7-surcharge.sql",
+                "templates/" + TEMPLATE)) {
             Path to = home.resolve("definitions/finance").resolve(name);
             Files.createDirectories(to.getParent());
             Files.copy(home.resolve("definitions").resolve(name), to);
         }
-        Files.delete(home.resolve("definitions/reports/SALES_QTR.yaml"));
-        report("claims", "CLAIMS_QTR");
-        report("", "SHARED_QTR");
+        Files.delete(home.resolve("definitions/reports/" + ALL7_YTD + ".yaml"));
+        report("dia", DIA_REPORT);
+        report("", SHARED_REPORT);
     }
 
     @Test
     void eachReportIsFoundWhereverItIs(CapturedOutput console) throws Exception {
-        for (String reportId : List.of(SALES_QTR, "CLAIMS_QTR", "SHARED_QTR")) {
+        for (String reportId : List.of(ALL7_YTD, DIA_REPORT, SHARED_REPORT)) {
             assertExit(SUCCESS, runReport(reportId), reportId);
         }
-        assertEquals(List.of("claims_qtr_2025Q4.xlsx", SALES_FILE, "shared_qtr_2025Q4.xlsx"), reports());
-        // Claims' own SQL, not the one of finance or the shared folder.
-        assertEquals(List.of("Mouse", "20.5"), rows("claims_qtr_2025Q4.xlsx").get(2));
-        assertEquals(3, rows("claims_qtr_2025Q4.xlsx").size());
+        assertEquals(List.of(DIA_FILE, "quicksolver_all7_shared_202610.xlsx", ALL7_FILE), reports());
+        // DIA's own SQL, not the one of finance or the shared folder.
+        assertEquals(COMPANY_02, dataRows(DIA_FILE).get(0));
+        assertEquals(3, dataRows(DIA_FILE).size());
+        assertEquals(4, dataRows(ALL7_FILE).size());
 
         assertExit(SUCCESS, checkConfig());
         assertOut(console, "Reports checked: 3, no problems");
@@ -46,26 +57,26 @@ class VerticalsTest extends EngineFixture {
 
     @Test
     void aReportIdMayBeUsedOnlyOnce(CapturedOutput console) throws Exception {
-        report("claims", "SALES_QTR");
-        assertExit(INVALID, runSales());
-        assertConsole(console, "The report ID SALES_QTR is used more than once");
+        report("dia", ALL7_YTD);
+        assertExit(INVALID, runAll7());
+        assertConsole(console, "The report ID QUICKSOLVER_ALL7_YTD is used more than once");
         assertExit(INVALID, checkConfig());
         assertNoReport();
     }
 
     @Test
     void aVerticalCannotUseAnotherVerticalsFiles(CapturedOutput console) throws Exception {
-        write("definitions/claims/reports/CLAIMS_QTR.yaml", definition("CLAIMS_QTR")
-                .replace("query: ../sql/sales.sql", "query: ../../finance/sql/sales.sql"));
-        assertExit(INVALID, runReport("CLAIMS_QTR"));
-        assertConsole(console, "'../../finance/sql/sales.sql' must be a file in the folder of claims");
+        write("definitions/dia/reports/" + DIA_REPORT + ".yaml", definition(DIA_REPORT)
+                .replace("query: ../sql/all7-dwp.sql", "query: ../../finance/sql/all7-dwp.sql"));
+        assertExit(INVALID, runReport(DIA_REPORT));
+        assertConsole(console, "'../../finance/sql/all7-dwp.sql' must be a file in the folder of dia");
     }
 
     @Test
     void aVerticalsReportReadsItsOwnFolderOnly(CapturedOutput console) throws Exception {
-        Files.delete(home.resolve("definitions/finance/sql/sales.sql"));
-        assertExit(INVALID, runSales());
-        assertConsole(console, Path.of("finance", "sql", "sales.sql") + " does not exist");
+        Files.delete(home.resolve("definitions/finance/sql/all7-dwp.sql"));
+        assertExit(INVALID, runAll7());
+        assertConsole(console, Path.of("finance", "sql", "all7-dwp.sql") + " does not exist");
     }
 
     @Test
@@ -77,22 +88,24 @@ class VerticalsTest extends EngineFixture {
     /** A folder per report, with its SQL and template next to it, and folders nested inside a vertical. */
     @Test
     void aReportCanSitInAnyFolderWithItsFilesNextToIt(CapturedOutput console) throws Exception {
-        String own = "definitions/finance/quicksolver/QS_QTR/";
-        write(own + "QS_QTR.yaml", definition("QS_QTR")
-                .replace("query: ../sql/sales.sql", "query: qs.sql")
-                .replace("template: ../templates/sales.xlsx", "template: qs.xlsx"));
-        write(own + "qs.sql", QUERY.replace("ORDER", "AND item = 'Mouse' ORDER"));
-        Files.copy(home.resolve("definitions/finance/templates/sales.xlsx"), home.resolve(own + "qs.xlsx"));
+        String own = "definitions/finance/quicksolver/QUICKSOLVER_ALL7_OWN/";
+        write(own + "QUICKSOLVER_ALL7_OWN.yaml", definition("QUICKSOLVER_ALL7_OWN")
+                .replace("query: ../sql/all7-dwp.sql", "query: dwp.sql")
+                .replace("query: ../sql/all7-surcharge.sql", "query: surcharge.sql")
+                .replace("template: ../templates/" + TEMPLATE, "template: all7.xlsx"));
+        write(own + "dwp.sql", DWP_QUERY.replace("GROUP", "AND company_cd = '02' GROUP"));
+        write(own + "surcharge.sql", SURCHARGE_QUERY);
+        Files.copy(home.resolve("definitions/finance/templates/" + TEMPLATE), home.resolve(own + "all7.xlsx"));
         String nested = "definitions/finance/quicksolver/reports/";
-        write(nested + "NESTED_QTR.yaml", definition("NESTED_QTR")
-                .replace("query: ../sql/sales.sql", "query: ../../sql/sales.sql")
-                .replace("template: ../templates/sales.xlsx", "template: ../../templates/sales.xlsx"));
+        write(nested + "QUICKSOLVER_ALL7_NESTED.yaml", definition("QUICKSOLVER_ALL7_NESTED")
+                .replace("query: ../sql/", "query: ../../sql/")
+                .replace("template: ../templates/", "template: ../../templates/"));
 
-        assertExit(SUCCESS, runReport("QS_QTR"));
-        assertOut(console, "running finance/quicksolver/QS_QTR/qs.sql");
-        assertEquals(3, rows("qs_qtr_2025Q4.xlsx").size());
-        assertExit(SUCCESS, runReport("NESTED_QTR"));
-        assertOut(console, "running finance/sql/sales.sql");
+        assertExit(SUCCESS, runReport("QUICKSOLVER_ALL7_OWN"));
+        assertOut(console, "running finance/quicksolver/QUICKSOLVER_ALL7_OWN/dwp.sql");
+        assertEquals(COMPANY_02, dataRows("quicksolver_all7_own_202610.xlsx").get(0));
+        assertExit(SUCCESS, runReport("QUICKSOLVER_ALL7_NESTED"));
+        assertOut(console, "running finance/sql/all7-dwp.sql");
         assertExit(SUCCESS, checkConfig());
         assertOut(console, "Reports checked: 5, no problems");
     }
@@ -100,42 +113,43 @@ class VerticalsTest extends EngineFixture {
     /** A path is relative to the report's own file, so a shared report's path without ../ looks in reports. */
     @Test
     void pathsAreRelativeToTheReportsFile(CapturedOutput console) throws Exception {
-        writeReport("SHARED_QTR", definition("SHARED_QTR").replace("query: ../sql/", "query: sql/"));
-        assertExit(INVALID, runReport("SHARED_QTR"));
-        assertConsole(console, Path.of("reports", "sql", "sales.sql") + " does not exist");
+        writeReport(SHARED_REPORT, definition(SHARED_REPORT).replace("query: ../sql/", "query: sql/"));
+        assertExit(INVALID, runReport(SHARED_REPORT));
+        assertConsole(console, Path.of("reports", "sql", "all7-dwp.sql") + " does not exist");
     }
 
     @Test
     void aSharedReportCannotLeaveTheDefinitionsFolder(CapturedOutput console) throws Exception {
-        writeReport("SHARED_QTR", definition("SHARED_QTR")
-                .replace("query: ../sql/sales.sql", "query: ../../sales.sql"));
-        assertExit(INVALID, runReport("SHARED_QTR"));
-        assertConsole(console, "'../../sales.sql' must be a file in the definitions folder");
+        writeReport(SHARED_REPORT, definition(SHARED_REPORT)
+                .replace("query: ../sql/all7-dwp.sql", "query: ../../all7-dwp.sql"));
+        assertExit(INVALID, runReport(SHARED_REPORT));
+        assertConsole(console, "'../../all7-dwp.sql' must be a file in the definitions folder");
     }
 
     /** Hidden folders, such as .git or .idea, are never searched. */
     @Test
     void hiddenFoldersAreSkipped(CapturedOutput console) throws Exception {
-        write("definitions/.git/SALES_QTR.yaml", "nonsense");
+        write("definitions/.git/" + ALL7_YTD + ".yaml", "nonsense");
         write("definitions/finance/.idea/HIDDEN.yaml", "nonsense");
         assertExit(SUCCESS, checkConfig());
         assertOut(console, "Reports checked: 3, no problems");
     }
 
-    /** A copy of the fixture's report with its own ID, file name and SQL; claims' SQL finds only the mouse. */
+    /** A copy of the fixture's report with its own ID, file name and SQL; DIA's SQL finds only company 02. */
     private void report(String vertical, String reportId) throws IOException {
         String folder = vertical.isEmpty() ? "definitions/" : "definitions/" + vertical + "/";
         write(folder + "reports/" + reportId + ".yaml", definition(reportId));
         if (!vertical.isEmpty()) {
-            write(folder + "sql/sales.sql", vertical.equals("claims") ? QUERY.replace("ORDER", "AND item = 'Mouse' ORDER") : QUERY);
+            write(folder + "sql/all7-dwp.sql", vertical.equals("dia") ? DWP_QUERY.replace("GROUP", "AND company_cd = '02' GROUP") : DWP_QUERY);
+            write(folder + "sql/all7-surcharge.sql", SURCHARGE_QUERY);
             Files.createDirectories(home.resolve(folder + "templates"));
-            Files.copy(home.resolve("definitions/finance/templates/sales.xlsx"), home.resolve(folder + "templates/sales.xlsx"),
+            Files.copy(home.resolve("definitions/finance/templates/" + TEMPLATE), home.resolve(folder + "templates/" + TEMPLATE),
                     StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
     private static String definition(String reportId) {
-        return DEFINITION.replace("reportId: SALES_QTR", "reportId: " + reportId)
-                .replace("fileName: \"sales_", "fileName: \"" + reportId.toLowerCase() + "_");
+        return DEFINITION.replace("reportId: " + ALL7_YTD, "reportId: " + reportId)
+                .replace("fileName: \"quicksolver_all7_ytd_", "fileName: \"" + reportId.toLowerCase() + "_");
     }
 }

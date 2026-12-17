@@ -19,34 +19,35 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/** File names such as the All7 YTD report's, filled from its parameters. */
 class FileNamePatternTest {
 
     private static final Map<String, Parameter> PARAMETERS = byName(
-            input("MONTH", ParameterType.INTEGER),
-            input("STATE", ParameterType.STRING),
-            parameter("STATES", ParameterType.STRING, ParameterSource.INPUT).multiple().build(),
-            input("DAY", ParameterType.LOCAL_DATE),
-            input("AT", ParameterType.LOCAL_DATE_TIME));
+            input("REPORT_MONTH", ParameterType.INTEGER),
+            input("COMPANY_CD", ParameterType.STRING),
+            parameter("COMPANIES", ParameterType.STRING, ParameterSource.INPUT).multiple().build(),
+            input("YTD_END", ParameterType.LOCAL_DATE),
+            input("RUN_TIMESTAMP", ParameterType.LOCAL_DATE_TIME));
 
     @Test
     void fillsAndFormats() {
-        FileNamePattern pattern = new FileNamePattern("r_{STATE}_{MONTH}_{MONTH:00}_{DAY}_{DAY:yyyy-MM}_{AT}_{AT:HHmm}.xlsx");
+        FileNamePattern pattern = new FileNamePattern("quicksolver_all7_ytd_{COMPANY_CD}_{REPORT_MONTH}_{REPORT_MONTH:00}_{YTD_END}_{YTD_END:yyyy-MM}_{RUN_TIMESTAMP}_{RUN_TIMESTAMP:HHmm}.xlsx");
         assertEquals(List.of(), pattern.problems(PARAMETERS));
-        assertEquals("r_MA_7_07_20260731_2026-07_20260801020304_0203.xlsx", pattern.fill(Map.of("STATE", "MA", "MONTH", 7,
-                "DAY", LocalDate.of(2026, 7, 31), "AT", LocalDateTime.of(2026, 8, 1, 2, 3, 4))));
+        assertEquals("quicksolver_all7_ytd_01_7_07_20260731_2026-07_20260801020304_0203.xlsx", pattern.fill(Map.of("COMPANY_CD", "01", "REPORT_MONTH", 7,
+                "YTD_END", LocalDate.of(2026, 7, 31), "RUN_TIMESTAMP", LocalDateTime.of(2026, 8, 1, 2, 3, 4))));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{OTHER}.xlsx", "{STATES}.xlsx", "a/b.xlsx", "..\\b.xlsx", "{MONTH:#.0}.xlsx", "{STATE:00}.xlsx",
-            "{DAY:HH}.xlsx", "{DAY:nonsense}.xlsx", "{MONTH.xlsx"})
+    @ValueSource(strings = {"{UNKNOWN}.xlsx", "{COMPANIES}.xlsx", "a/b.xlsx", "..\\b.xlsx", "{REPORT_MONTH:#.0}.xlsx", "{COMPANY_CD:00}.xlsx",
+            "{YTD_END:HH}.xlsx", "{YTD_END:nonsense}.xlsx", "{REPORT_MONTH.xlsx"})
     void findsProblems(String pattern) {
         assertFalse(new FileNamePattern(pattern).problems(PARAMETERS).isEmpty());
     }
 
     @Test
     void aValueCannotChangeTheFolder() {
-        FileNamePattern pattern = new FileNamePattern("{STATE}.xlsx");
-        assertThrows(IllegalArgumentException.class, () -> pattern.fill(Map.of("STATE", "..\\..\\x")));
+        FileNamePattern pattern = new FileNamePattern("{COMPANY_CD}.xlsx");
+        assertThrows(IllegalArgumentException.class, () -> pattern.fill(Map.of("COMPANY_CD", "..\\..\\x")));
         assertThrows(IllegalArgumentException.class, () -> pattern.fill(Map.of()));
     }
 }

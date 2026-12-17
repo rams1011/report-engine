@@ -3,11 +3,12 @@ package com.tx.report;
 import ch.qos.logback.classic.LoggerContext;
 import com.tx.report.run.ExitCode;
 import com.tx.template.excel.ExcelTemplateEngine;
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.ss.util.CellReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,9 +20,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -31,22 +34,26 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A small report with its settings, database and template, and helpers to run it and look at the result. */
+/**
+ * The QuickSolver All7 YTD report with its settings, database and template, and helpers to run it and look at the
+ * result. Every test uses its data: premiums by company ({@code dwp}) and surcharges ({@code surcharge}).
+ */
 @ExtendWith(OutputCaptureExtension.class)
 abstract class EngineFixture {
 
-    static final String DATABASE = "jdbc:h2:mem:sales;MODE=MSSQLServer";
+    static final String DATABASE = "jdbc:h2:mem:policy;MODE=MSSQLServer";
     /** Nothing listens on this port, so a connection is refused. */
-    static final String UNREACHABLE_DATABASE = "jdbc:h2:tcp://localhost:1/sales";
+    static final String UNREACHABLE_DATABASE = "jdbc:h2:tcp://localhost:1/policy";
 
-    static final String SALES_QTR = "SALES_QTR";
-    static final String SALES_DB = "SALES_DB";
-    static final String SALES_REPORTS = "SALES_REPORTS";
-    /** The year and quarter of every run of the fixture's report, and the file that gives. */
-    static final String[] SALES_INPUTS = {"--REPORT_YEAR=2025", "--REPORT_QUARTER=4"};
-    static final String SALES_FILE = "sales_2025Q4.xlsx";
+    static final String ALL7_YTD = "QUICKSOLVER_ALL7_YTD";
+    static final String POLICY_DB = "POLICY_DB";
+    static final String FINANCE_REPORTS = "FINANCE_REPORTS";
+    /** The year and month of every run of the fixture's report, and the file that gives. */
+    static final String[] ALL7_INPUTS = {"--REPORT_YEAR=2026", "--REPORT_MONTH=10"};
+    static final String ALL7_FILE = "quicksolver_all7_ytd_202610.xlsx";
 
     static final String CHECK_CONFIG = "--CHECK_CONFIG=true";
     static final String ENVIRONMENT = TestSettings.ENVIRONMENT;
@@ -58,42 +65,72 @@ abstract class EngineFixture {
     private static final String SETTINGS = "config/application.yaml";
     private static final String REPORTS = "definitions/reports/";
     private static final String SQL = "definitions/sql/";
-    private static final String TEMPLATE = "definitions/templates/sales.xlsx";
+    static final String TEMPLATES = "definitions/templates/";
+    /** The template, as in the demo; its copy for the tests is in src/test/resources/templates. */
+    static final String TEMPLATE = "quicksolver-all7-ytd.xlsx";
+    static final String CSV_TEMPLATE = "quicksolver-all7-ytd.csv.tmpl";
     private static final String YAML = ".yaml";
 
     /** The data source line of the definitions; a test adds database settings below it. */
-    static final String DATASOURCE = "  datasource: " + SALES_DB + "\n";
+    static final String DATASOURCE = "  datasource: " + POLICY_DB + "\n";
 
     static final String DEFINITION = """
             formatVersion: 1
-            reportId: SALES_QTR
-            owner: finance
+            reportId: QUICKSOLVER_ALL7_YTD
+            owner: finance-reports
             database:
-              datasource: SALES_DB
+              datasource: POLICY_DB
             parameters:
-              - { name: REPORT_YEAR,    type: Integer,       source: input, required: true, min: 2000, max: 2100 }
-              - { name: REPORT_QUARTER, type: Integer,       source: input, required: true, min: 1, max: 4 }
-              - { name: REGION,         type: String,        source: fixed, value: 007 }
-              - { name: RUN_TIMESTAMP,  type: LocalDateTime, source: system }
-              - { name: PERIOD_START,   type: LocalDate,     source: derived, expression: "quarterStart(REPORT_YEAR, REPORT_QUARTER)" }
-              - { name: PERIOD_END,     type: LocalDate,     source: derived, expression: "quarterEnd(REPORT_YEAR, REPORT_QUARTER)" }
+              - { name: REPORT_YEAR,   type: Integer,       source: input,   required: true, min: 2000, max: 2100 }
+              - { name: REPORT_MONTH,  type: Integer,       source: input,   required: true, min: 1, max: 12 }
+              - { name: RUN_TIMESTAMP, type: LocalDateTime, source: system }
+              - { name: YTD_START,     type: LocalDate,     source: derived, expression: "yearStart(REPORT_YEAR)" }
+              - { name: YTD_END,       type: LocalDate,     source: derived, expression: "monthEnd(REPORT_YEAR, REPORT_MONTH)" }
+              - { name: YTD_THROUGH,   type: String,        source: derived, expression: "format(YTD_END, 'MM/yyyy')" }
             datasets:
-              sales: { query: ../sql/sales.sql }
+              dwp:       { query: ../sql/all7-dwp.sql }
+              surcharge: { query: ../sql/all7-surcharge.sql }
             output:
               type: EXCEL
-              template: ../templates/sales.xlsx
-              fileName: "sales_{REPORT_YEAR}Q{REPORT_QUARTER}.xlsx"
-              textFormats: { date: MM/dd/yyyy }
-            destination: { target: SALES_REPORTS }
+              template: ../templates/quicksolver-all7-ytd.xlsx
+              fileName: "quicksolver_all7_ytd_{REPORT_YEAR}{REPORT_MONTH:00}.xlsx"
+              textFormats: { date: MM/dd/yyyy, dateTime: "MM/dd/yyyy hh:mm:ss a", time: "HH:mm:ss" }
+            destination: { target: FINANCE_REPORTS }
             """;
 
-    static final String QUERY = """
+    /** Premiums by company for the year to date, as in the demo. */
+    static final String DWP_QUERY = """
             -- saved by SQL Server tools with a byte-order mark
-            SELECT item AS ITEM, amount AS AMOUNT
-            FROM   sale
-            WHERE  region = :REGION AND sold_on BETWEEN :PERIOD_START AND :PERIOD_END
-            ORDER  BY item;
+            SELECT company_cd                    AS COMPANY_CD,
+                   SUM(standard_premium)         AS WRITTEN_PREMIUM,
+                   CAST(dia_rate AS VARCHAR(10)) AS DIA_RATE
+            FROM   premium
+            WHERE  premium_month BETWEEN :YTD_START AND :YTD_END
+            GROUP  BY company_cd, dia_rate
+            ORDER  BY company_cd
             """;
+
+    static final String SURCHARGE_QUERY = """
+            SELECT company_cd            AS CO_CODE,
+                   SUM(surcharge_amount) AS SURCHARGE_AMT,
+                   surcharge_desc        AS SURCHARGE_TEXT
+            FROM   surcharge
+            WHERE  surcharge_month BETWEEN :YTD_START AND :YTD_END
+            GROUP  BY company_cd, surcharge_desc
+            ORDER  BY SURCHARGE_AMT DESC
+            """;
+
+    /** The year's totals, for the trailer of the CSV template. */
+    static final String TOTALS_QUERY = """
+            SELECT COUNT(DISTINCT company_cd) AS COMPANIES,
+                   SUM(standard_premium)      AS WRITTEN_PREMIUM
+            FROM   premium
+            WHERE  premium_month BETWEEN :YTD_START AND :YTD_END
+            """;
+
+    /** The heading of the template's table; the rows below it are the data. */
+    static final List<String> HEADING = List.of("Company Code", "Account Name", "Standard Premium", "Effective DIA Rate",
+            "Surcharge");
 
     @TempDir
     Path home;
@@ -107,18 +144,26 @@ abstract class EngineFixture {
                   datasources:
                     %s:
                       url: "%s"
-                """.formatted(SALES_DB, DATABASE));
+                """.formatted(POLICY_DB, DATABASE));
         environment(ENVIRONMENT, "${report.home}/" + OUTPUT);
-        writeReport(SALES_QTR, DEFINITION);
-        writeSql("sales.sql", "﻿" + QUERY);
-        template("{{sales.ITEM}}", "{{sales.AMOUNT}}");
+        writeReport(ALL7_YTD, DEFINITION);
+        writeSql("all7-dwp.sql", "\uFEFF" + DWP_QUERY);
+        writeSql("all7-surcharge.sql", SURCHARGE_QUERY);
+        writeSql("all7-dwp-totals.sql", TOTALS_QUERY);
+        copyTemplate(TEMPLATE);
+        copyTemplate(CSV_TEMPLATE);
         database = DriverManager.getConnection(DATABASE);
-        execute("CREATE TABLE sale(item VARCHAR(20), amount DECIMAL(10,2), region VARCHAR(3), sold_on DATE)");
+        execute("CREATE TABLE premium(company_cd VARCHAR(4), premium_month DATE, standard_premium DECIMAL(14,2), dia_rate DECIMAL(5,2))");
         execute("""
-                INSERT INTO sale VALUES
-                  ('Mouse', 20.50, '007', '2025-10-01'), ('Laptop', 700, '007', '2025-12-31'),
-                  ('Too early', 1, '007', '2025-09-30'), ('Too late', 1, '007', '2026-01-01'),
-                  ('Other region', 1, '7', '2025-11-01')""");
+                INSERT INTO premium VALUES
+                  ('01', '2026-01-01', 100000.00, 2.36), ('01', '2026-10-01', 50000.50, 2.36),
+                  ('02', '2026-03-01', 80000.00, 2.38),
+                  ('03', '2025-12-01', 1, 2.40), ('03', '2026-11-01', 1, 2.40)""");
+        execute("CREATE TABLE surcharge(company_cd VARCHAR(4), surcharge_month DATE, surcharge_amount DECIMAL(14,2), surcharge_desc VARCHAR(200))");
+        execute("""
+                INSERT INTO surcharge VALUES
+                  ('02', '2026-05-01', 595.50, 'Audit surcharge'), ('01', '2026-02-01', 1011.00, 'Late filing surcharge'),
+                  ('01', '2026-11-01', 9, 'Too late')""");
         System.setProperty(ReportEngineApplication.HOME_PROPERTY, home.toString());
         serverEnvironment(ENVIRONMENT);
     }
@@ -138,17 +183,17 @@ abstract class EngineFixture {
         return ReportEngineApplication.execute(arguments);
     }
 
-    /** Runs a report for the fixture's year and quarter, with more arguments if given. */
+    /** Runs a report for the fixture's year and month, with more arguments if given. */
     static int runReport(String reportId, String... more) {
         List<String> arguments = new ArrayList<>(List.of("--REPORT_ID=" + reportId));
-        arguments.addAll(List.of(SALES_INPUTS));
+        arguments.addAll(List.of(ALL7_INPUTS));
         arguments.addAll(List.of(more));
         return run(arguments.toArray(String[]::new));
     }
 
     /** Runs the fixture's report. */
-    static int runSales(String... more) {
-        return runReport(SALES_QTR, more);
+    static int runAll7(String... more) {
+        return runReport(ALL7_YTD, more);
     }
 
     static int checkConfig(String... more) {
@@ -209,7 +254,7 @@ abstract class EngineFixture {
     /** Settings of an environment whose destination is {@code folder}. */
     void environment(String name, String folder) throws IOException {
         write("config/application-" + name + YAML,
-                "report:\n  destinations:\n    " + SALES_REPORTS + ": { folder: \"" + folder + "\" }\n");
+                "report:\n  destinations:\n    " + FINANCE_REPORTS + ": { folder: \"" + folder + "\" }\n");
     }
 
     /** The environment of the server, as its REPORT_ENV would give it. */
@@ -231,21 +276,35 @@ abstract class EngineFixture {
         Files.writeString(file, content);
     }
 
-    void template(String item, String amount) throws IOException {
-        template(new String[][] {{"Region {{REGION}}, {{PERIOD_START}} to {{PERIOD_END}}"}, {"Item", "Amount"}, {item, amount}});
+    /** Copies a template of src/test/resources/templates into the definitions. */
+    void copyTemplate(String name) throws IOException {
+        try (InputStream in = EngineFixture.class.getResourceAsStream("/templates/" + name)) {
+            assertNotNull(in, "the test resources have no template " + name);
+            Path file = home.resolve(TEMPLATES + name);
+            Files.createDirectories(file.getParent());
+            Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
-    void template(String[][] cells) throws IOException {
-        Path file = home.resolve(TEMPLATE);
-        Files.createDirectories(file.getParent());
-        try (XSSFWorkbook workbook = new XSSFWorkbook(); OutputStream out = Files.newOutputStream(file)) {
-            Sheet sheet = workbook.createSheet("Sales");
-            for (int r = 0; r < cells.length; r++) {
-                for (int c = 0; c < cells[r].length; c++) {
-                    (c == 0 ? sheet.createRow(r) : sheet.getRow(r)).createCell(c).setCellValue(cells[r][c]);
+    /** Changes cells of the Excel template, such as {@code A8} to {@code {{dwp.COMPANY}}}; empty text clears one. */
+    void templateCells(String... referencesAndTexts) throws IOException {
+        Path file = home.resolve(TEMPLATES + TEMPLATE);
+        try (Workbook workbook = WorkbookFactory.create(Files.newInputStream(file))) {
+            Sheet sheet = workbook.getSheetAt(0);
+            for (int i = 0; i < referencesAndTexts.length; i += 2) {
+                CellReference reference = new CellReference(referencesAndTexts[i]);
+                Row row = sheet.getRow(reference.getRow()) == null ? sheet.createRow(reference.getRow())
+                        : sheet.getRow(reference.getRow());
+                Cell cell = row.getCell(reference.getCol(), Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
+                if (referencesAndTexts[i + 1].isEmpty()) {
+                    row.removeCell(cell);
+                } else {
+                    cell.setCellValue(referencesAndTexts[i + 1]);
                 }
             }
-            workbook.write(out);
+            try (OutputStream out = Files.newOutputStream(file)) {
+                workbook.write(out);
+            }
         }
     }
 
@@ -270,6 +329,32 @@ abstract class EngineFixture {
         }
         return rows;
     }
+
+    /**
+     * The rows below the template's heading: one per premium, then one per surcharge, or the line without them. An
+     * empty cell of the template's table is {@code ""}.
+     */
+    List<List<String>> dataRows(String file) throws IOException {
+        List<List<String>> rows = rows(file);
+        int heading = rows.indexOf(HEADING);
+        assertTrue(heading >= 0, "no heading in " + rows);
+        return rows.subList(heading + 1, rows.size()).stream()
+                .map(row -> row.stream().map(cell -> cell == null ? "" : cell).toList()).toList();
+    }
+
+    /** A premium's row in the file, with the amount as the template shows it: {@code $150,000.50}. */
+    static List<String> premium(String company, String amount, String diaRate) {
+        return List.of(company, "DWP", amount, diaRate, "");
+    }
+
+    /** A surcharge's row in the file. */
+    static List<String> surcharge(String company, String amount, String text) {
+        return List.of(company, "SURCHARGE", amount, "", text);
+    }
+
+    /** The table of the fixture's report: the premiums of the year to date, then the surcharges, largest first. */
+    static final List<List<String>> ALL7_ROWS = List.of(premium("01", "$150,000.50", "2.36"), premium("02", "$80,000.00", "2.38"),
+            surcharge("01", "$1,011.00", "Late filing surcharge"), surcharge("02", "$595.50", "Audit surcharge"));
 
     List<String> files(String folder) throws IOException {
         if (!Files.exists(home.resolve(folder))) {

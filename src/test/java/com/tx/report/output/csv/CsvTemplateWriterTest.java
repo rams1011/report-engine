@@ -42,14 +42,15 @@ class CsvTemplateWriterTest {
 
     @Test
     void parametersRowsAndTheOneRowDataset() throws Exception {
-        rows("dwp", row("CO", "01", "PREMIUM", new BigDecimal("125000.5")), row("CO", "02", "PREMIUM", new BigDecimal("98000")));
-        rows("totals", row("N", 2L, "PREMIUM", new BigDecimal("223000.5")));
-        assertEquals("H,2026\nD,01,125000.50\nD,02,98000.00\nT,2,\"223,000.50\"\n", fill("""
+        rows("dwp", row("COMPANY_CD", "01", "WRITTEN_PREMIUM", new BigDecimal("150000.5"), "DIA_RATE", "2.36"),
+                row("COMPANY_CD", "02", "WRITTEN_PREMIUM", new BigDecimal("80000"), "DIA_RATE", "2.38"));
+        rows("totals", row("COMPANIES", 2L, "WRITTEN_PREMIUM", new BigDecimal("230000.5")));
+        assertEquals("H,2026\nD,01,150000.50,2.36\nD,02,80000.00,2.38\nT,2,\"230,000.50\"\n", fill("""
                 H,{{REPORT_YEAR}}
                 {{#each dwp}}
-                D,{{CO}},{{PREMIUM:0.00}}
+                D,{{COMPANY_CD}},{{WRITTEN_PREMIUM:0.00}},{{DIA_RATE}}
                 {{/each}}
-                T,{{totals.N}},{{totals.PREMIUM:#,##0.00}}
+                T,{{totals.COMPANIES}},{{totals.WRITTEN_PREMIUM:#,##0.00}}
                 """, LF));
     }
 
@@ -58,48 +59,48 @@ class CsvTemplateWriterTest {
     void withoutRowsOnlyTheFixedLinesAreWritten() throws Exception {
         rows("dwp");
         rows("totals");
-        assertEquals("Company\nTotal,\n", fill("Company\n{{#each dwp}}\n{{CO}}\n{{/each}}\nTotal,{{totals.PREMIUM}}", LF));
+        assertEquals("Company\nTotal,\n", fill("Company\n{{#each dwp}}\n{{COMPANY_CD}}\n{{/each}}\nTotal,{{totals.WRITTEN_PREMIUM}}", LF));
     }
 
     @Test
     void theDefinitionsSettingsAndTextFormats() throws Exception {
-        parameters.put("V", "=a;b");
-        parameters.put("D", LocalDate.of(2026, 10, 31));
-        assertEquals("'=a;b,31.10.2026\r\n", fill("{{V}},{{D}}", Csv.DEFAULT));
-        assertEquals("\"=a;b\";31.10.2026\n", fill("{{V}};{{D}}",
+        parameters.put("YTD_THROUGH", "=a;b");
+        parameters.put("YTD_END", LocalDate.of(2026, 10, 31));
+        assertEquals("'=a;b,31.10.2026\r\n", fill("{{YTD_THROUGH}},{{YTD_END}}", Csv.DEFAULT));
+        assertEquals("\"=a;b\";31.10.2026\n", fill("{{YTD_THROUGH}};{{YTD_END}}",
                 new Csv(Delimiter.SEMICOLON, Encoding.UTF_8, false, LineEnding.LF, false)));
         byte[] bom = bytes("é", new Csv(Delimiter.COMMA, Encoding.UTF_8, true, LineEnding.CRLF, true));
         assertArrayEquals(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, (byte) 0xC3, (byte) 0xA9, '\r', '\n'}, bom);
-        parameters.put("V", "café");
+        parameters.put("YTD_THROUGH", "café");
         assertArrayEquals("café\n".getBytes(Charset.forName("windows-1252")),
-                bytes("{{V}}", new Csv(Delimiter.COMMA, Encoding.WINDOWS_1252, false, LineEnding.LF, true)));
+                bytes("{{YTD_THROUGH}}", new Csv(Delimiter.COMMA, Encoding.WINDOWS_1252, false, LineEnding.LF, true)));
     }
 
     @Test
     void aValueThatTheEncodingCantHoldFailsTheReport() {
-        parameters.put("V", "Zürich ✓");
-        ReportException failure = assertThrows(ReportException.class, () -> fill("{{V}}",
+        parameters.put("YTD_THROUGH", "Zürich ✓");
+        ReportException failure = assertThrows(ReportException.class, () -> fill("{{YTD_THROUGH}}",
                 new Csv(Delimiter.COMMA, Encoding.WINDOWS_1252, false, LineEnding.LF, true)));
         assertEquals(ExitCode.REPORT_FAILURE, failure.exitCode());
-        assertEquals("Template t.csv.tmpl could not be filled: line 1, {{V}}: the value has characters that windows-1252"
+        assertEquals("Template t.csv.tmpl could not be filled: line 1, {{YTD_THROUGH}}: the value has characters that windows-1252"
                 + " can't hold", failure.getMessage());
     }
 
     @Test
     void aMissingColumnFailsTheReport() {
-        rows("dwp", row("CO", "01", "LINE", "Auto"));
-        ReportException failure = assertThrows(ReportException.class, () -> fill("{{#each dwp}}\n{{PREMIUM}}\n{{/each}}", LF));
+        rows("dwp", row("COMPANY_CD", "01", "DIA_RATE", "2.36"));
+        ReportException failure = assertThrows(ReportException.class, () -> fill("{{#each dwp}}\n{{WRITTEN_PREMIUM}}\n{{/each}}", LF));
         assertEquals(ExitCode.REPORT_FAILURE, failure.exitCode());
-        assertEquals("Template t.csv.tmpl could not be filled: Template uses data that is missing: {{PREMIUM}} at line 2",
+        assertEquals("Template t.csv.tmpl could not be filled: Template uses data that is missing: {{WRITTEN_PREMIUM}} at line 2",
                 failure.getMessage());
     }
 
     @Test
     void aFormatThatDoesNotSuitTheValueFailsTheReportWithTheRow() {
-        rows("dwp", row("CO", "01"));
-        ReportException failure = assertThrows(ReportException.class, () -> fill("{{#each dwp}}\n{{CO:0.00}}\n{{/each}}", LF));
+        rows("dwp", row("COMPANY_CD", "01"));
+        ReportException failure = assertThrows(ReportException.class, () -> fill("{{#each dwp}}\n{{COMPANY_CD:0.00}}\n{{/each}}", LF));
         assertEquals(ExitCode.REPORT_FAILURE, failure.exitCode());
-        assertEquals("Template t.csv.tmpl could not be filled: line 2, {{CO:0.00}}, row 1: a format is only for numbers"
+        assertEquals("Template t.csv.tmpl could not be filled: line 2, {{COMPANY_CD:0.00}}, row 1: a format is only for numbers"
                 + " and dates", failure.getMessage());
     }
 
@@ -131,12 +132,12 @@ class CsvTemplateWriterTest {
     private byte[] bytes(String template, Csv csv) throws Exception {
         List<Dataset> list = datasets.keySet().stream()
                 .map(name -> new Dataset(name, name + ".sql", null, name.equals("totals") ? Shape.ROW : Shape.ROWS)).toList();
-        ReportDefinition report = new ReportDefinition("R", "finance", "DB", TestSettings.DATABASE,
+        ReportDefinition report = new ReportDefinition("QUICKSOLVER_ALL7_YTD", "finance-reports", "POLICY_DB", TestSettings.DATABASE,
                 List.of(input("REPORT_YEAR", ParameterType.INTEGER)), list,
-                new ReportDefinition.Output(ReportDefinition.OutputType.CSV, "t.csv.tmpl", "r.csv", 100,
+                new ReportDefinition.Output(ReportDefinition.OutputType.CSV, "t.csv.tmpl", "quicksolver_all7_ytd.csv", 100,
                         ReportDefinition.WhenEmpty.PRODUCE, new ReportDefinition.TextFormats("dd.MM.yyyy", "yyyy-MM-dd HH:mm:ss",
                         "HH:mm:ss"), csv),
-                new ReportDefinition.Destination("OUT", null));
+                new ReportDefinition.Destination("FINANCE_REPORTS", null));
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         new CsvTemplateWriter(name -> template.getBytes(StandardCharsets.UTF_8))
                 .write(report, new HashMap<>(parameters), datasets, out);

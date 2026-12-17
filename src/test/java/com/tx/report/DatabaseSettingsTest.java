@@ -24,30 +24,30 @@ class DatabaseSettingsTest extends EngineFixture {
 
     @Test
     void aReportWithoutItsOwnSettingsUsesTheBuiltInDefaults(CapturedOutput console) {
-        assertExit(SUCCESS, runSales(), console.getAll());
+        assertExit(SUCCESS, runAll7(), console.getAll());
         assertOut(console, queryTimeout(BUILT_IN_QUERY_SECONDS));
     }
 
     @Test
     void anEnvironmentChangesTheDefaults(CapturedOutput console) throws Exception {
         appendSettings(environmentQueryTimeout());
-        assertExit(SUCCESS, runSales(), console.getAll());
+        assertExit(SUCCESS, runAll7(), console.getAll());
         assertOut(console, queryTimeout(ENVIRONMENT_QUERY_SECONDS));
     }
 
     @Test
     void aReportOverridesTheEnvironment(CapturedOutput console) throws Exception {
         appendSettings(environmentQueryTimeout());
-        writeReport(SALES_QTR, withDatabase("queryTimeoutSeconds: " + REPORT_QUERY_SECONDS));
-        assertExit(SUCCESS, runSales(), console.getAll());
+        writeReport(ALL7_YTD, withDatabase("queryTimeoutSeconds: " + REPORT_QUERY_SECONDS));
+        assertExit(SUCCESS, runAll7(), console.getAll());
         assertOut(console, queryTimeout(REPORT_QUERY_SECONDS));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"connectionTimeoutSeconds", "queryTimeoutSeconds", "checkTimeoutSeconds"})
     void aReportTimeoutMustBeAtLeastOneSecond(String key, CapturedOutput console) throws Exception {
-        writeReport(SALES_QTR, withDatabase(key + ": 0"));
-        assertExit(INVALID, runSales(), console.getAll());
+        writeReport(ALL7_YTD, withDatabase(key + ": 0"));
+        assertExit(INVALID, runAll7(), console.getAll());
         assertConsole(console, "database." + key + " must be at least 1");
         assertNoReport();
     }
@@ -59,7 +59,7 @@ class DatabaseSettingsTest extends EngineFixture {
                   database:
                     %s: 500ms
                 """.formatted(key));
-        assertExit(INVALID, runSales(), console.getAll());
+        assertExit(INVALID, runAll7(), console.getAll());
         assertConsole(console, "report.database." + key + " must be set and at least 1s");
     }
 

@@ -26,38 +26,51 @@ import static com.tx.report.run.ExitCode.TEMPORARY_FAILURE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-/** The fixture's report with its rows from a web API, called on a server of the test's own. */
+/**
+ * The All7 YTD report as a CSV file with its premiums and totals from a web API, called on a server of the test's
+ * own. The answers hold the same fields as the queries' columns.
+ */
 class ApiReportTest extends EngineFixture {
 
     private static final String USER = "reports";
     private static final String PASSWORD = "Api-Secret-0815";
-    private static final String PASSWORD_VARIABLE = "SALES_API_PASSWORD";
-    private static final String CSV_FILE = "sales_2025Q4.csv";
-    private static final String TEMPLATE_FILE = "definitions/templates/sales.csv.tmpl";
-    private static final String SQL_DATASET = "  sales: { query: ../sql/sales.sql }\n";
-    private static final String API_DATASET = "  sales: { api: SALES_API, path: \"/v1/sales?region={REGION}&from={PERIOD_START}"
-            + "&to={PERIOD_END}\", rows: data.items, dates: [SOLD_ON] }\n";
+    private static final String PASSWORD_VARIABLE = "POLICY_API_PASSWORD";
+    private static final String CSV_FILE = "quicksolver_all7_ytd_202610.csv";
+    private static final String TEMPLATE_FILE = TEMPLATES + CSV_TEMPLATE;
+    private static final String SQL_DATASETS = """
+              dwp:    { query: ../sql/all7-dwp.sql }
+              totals: { query: ../sql/all7-dwp-totals.sql, shape: row }
+            """;
+    private static final String API_DATASET = "  dwp:    { api: POLICY_API, path: \"/v1/all7/dwp?from={YTD_START}&to={YTD_END}\","
+            + " rows: data.items, dates: [PREMIUM_MONTH] }\n";
+    private static final String API_TOTALS = "  totals: { api: POLICY_API, path: \"/v1/all7/totals?from={YTD_START}&to={YTD_END}\","
+            + " shape: row }\n";
+    /** The address of the totals, which always give {@link #TOTALS}. */
+    private static final String TOTALS_PATH = "/v1/all7/totals";
 
     /** The CSV report of the fixture, without a database, with its rows from the API. */
     private static final String API_DEFINITION = CsvReportTest.CSV_DEFINITION
-            .replace("database:\n  datasource: SALES_DB\n", "")
-            .replace(SQL_DATASET, API_DATASET);
+            .replace("database:\n  datasource: POLICY_DB\n", "")
+            .replace(SQL_DATASETS, API_DATASET + API_TOTALS);
 
-    private static final String TEMPLATE = """
-            Region,{{REGION}}
-            {{#each sales}}
-            {{ITEM}},{{AMOUNT:0.00}},{{SOLD_ON:yyyyMMdd}}
-            {{/each}}
+    private static final String DWP = """
+            {"data": {"items": [
+              {"COMPANY_CD": "01", "WRITTEN_PREMIUM": 150000.50, "DIA_RATE": "2.36"},
+              {"COMPANY_CD": "02", "WRITTEN_PREMIUM": 80000, "DIA_RATE": "2.38"}
+            ]}}""";
+    private static final String TOTALS = "{\"COMPANIES\": 2, \"WRITTEN_PREMIUM\": 230000.50}";
+
+    /** The demo's file, with RUN_TIMESTAMP in place of the time of the run. */
+    private static final String ALL7_CSV = """
+            H,QUICKSOLVER_ALL7,20260101,20261031,RUN_TIMESTAMP\r
+            Record,Company,Written premium,DIA rate\r
+            D,01,150000.50,2.36\r
+            D,02,80000.00,2.38\r
+            T,2,230000.50,\r
             """;
 
-    private static final String SALES = """
-            {"data": {"items": [
-              {"ITEM": "Laptop", "AMOUNT": 700.00, "SOLD_ON": "2025-12-31"},
-              {"ITEM": "Mouse, wireless", "AMOUNT": 20.5, "SOLD_ON": "2025-10-01T09:30:00"}
-            ]}}""";
-
     private HttpServer server;
-    /** The answers the server gives, in turn; the last one again and again. */
+    /** The answers the server gives for the premiums, in turn; the last one again and again. */
     private final Deque<Answer> answers = new ArrayDeque<>();
     private boolean ownAnswers;
     private final List<String> calls = new CopyOnWriteArrayList<>();
@@ -68,15 +81,19 @@ class ApiReportTest extends EngineFixture {
 
     @BeforeEach
     void startApi() throws IOException {
-        assertFalse(API_DEFINITION.contains("query: ../sql/sales.sql") || API_DEFINITION.contains("datasource: SALES_DB"),
+        assertFalse(API_DEFINITION.contains("query: ../sql/") || API_DEFINITION.contains("datasource: POLICY_DB"),
                 "the fixture's definition has changed");
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             calls.add(exchange.getRequestURI().toString());
             logins.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
             Answer answer;
-            synchronized (answers) {
-                answer = answers.size() > 1 ? answers.poll() : answers.peek();
+            if (exchange.getRequestURI().getPath().startsWith(TOTALS_PATH)) {
+                answer = new Answer(200, TOTALS);
+            } else {
+                synchronized (answers) {
+                    answer = answers.size() > 1 ? answers.poll() : answers.peek();
+                }
             }
             byte[] body = answer.body().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -88,16 +105,15 @@ class ApiReportTest extends EngineFixture {
         server.start();
         appendSettings("""
                   apis:
-                    SALES_API:
+                    POLICY_API:
                       url: "http://localhost:%d/"
                       username: %s
                       password: ${%s}
                       retry-wait: 0s
                 """.formatted(server.getAddress().getPort(), USER, PASSWORD_VARIABLE));
         System.setProperty(PASSWORD_VARIABLE, PASSWORD);
-        writeReport(SALES_QTR, API_DEFINITION);
-        write(TEMPLATE_FILE, TEMPLATE);
-        answers.add(new Answer(200, SALES));
+        writeReport(ALL7_YTD, API_DEFINITION);
+        answers.add(new Answer(200, DWP));
     }
 
     @AfterEach
@@ -108,55 +124,58 @@ class ApiReportTest extends EngineFixture {
 
     @Test
     void theRowsComeFromTheApi(CapturedOutput console) throws Exception {
-        assertExit(SUCCESS, runSales(), console.getAll());
-        assertEquals("Region,007\r\nLaptop,700.00,20251231\r\n\"Mouse, wireless\",20.50,20251001\r\n", output());
-        assertEquals(List.of("/v1/sales?region=007&from=2025-10-01&to=2025-12-31"), calls);
-        assertEquals(List.of("Basic " + Base64.getEncoder().encodeToString((USER + ":" + PASSWORD).getBytes(StandardCharsets.UTF_8))),
-                logins);
-        assertOut(console, "Dataset sales: calling API SALES_API GET http://localhost:" + server.getAddress().getPort()
-                + "/v1/sales?region=007&from=2025-10-01&to=2025-12-31 (as reports)", "Dataset sales: 2 rows in",
-                "Fields: ITEM, AMOUNT, SOLD_ON");
+        assertExit(SUCCESS, runAll7(), console.getAll());
+        assertEquals(ALL7_CSV, output());
+        assertEquals(List.of("/v1/all7/dwp?from=2026-01-01&to=2026-10-31", "/v1/all7/totals?from=2026-01-01&to=2026-10-31"),
+                calls);
+        String login = "Basic " + Base64.getEncoder().encodeToString((USER + ":" + PASSWORD).getBytes(StandardCharsets.UTF_8));
+        assertEquals(List.of(login, login), logins);
+        assertOut(console, "Dataset dwp: calling API POLICY_API GET http://localhost:" + server.getAddress().getPort()
+                + "/v1/all7/dwp?from=2026-01-01&to=2026-10-31 (as reports)", "Dataset dwp: 2 rows in",
+                "Fields: COMPANY_CD, WRITTEN_PREMIUM, DIA_RATE", "Dataset totals: 1 rows in");
         assertPasswordIsNotShown(console);
         assertExit(SUCCESS, checkConfig(), console.getAll());
-        assertEquals(1, calls.size(), "the check does not call the API");
+        assertEquals(2, calls.size(), "the check does not call the API");
     }
 
     @Test
     void oneObjectIsOneRow() throws Exception {
-        writeReport(SALES_QTR, API_DEFINITION.replace(API_DATASET,
-                "  sales: { api: SALES_API, path: /v1/total }\n  total: { api: SALES_API, path: /v1/total, shape: row }\n"));
-        write(TEMPLATE_FILE, "{{#each sales}}\n{{ITEM}}\n{{/each}}\nTotal,{{total.AMOUNT}},{{total.PAID}},{{total.NOTE}}\n");
-        answer(200, "{\"ITEM\": \"All\", \"AMOUNT\": 0.1, \"PAID\": true, \"NOTE\": null}");
-        assertExit(SUCCESS, runSales());
-        assertEquals("All\r\nTotal,0.1,true,\r\n", output());
+        writeReport(ALL7_YTD, API_DEFINITION.replace(API_DATASET, "  dwp:    { api: POLICY_API, path: /v1/all7/dwp }\n"));
+        write(TEMPLATE_FILE, "{{#each dwp}}\nD,{{COMPANY_CD}},{{WRITTEN_PREMIUM}},{{DIA_RATE}}\n{{/each}}\n"
+                + "T,{{totals.COMPANIES}},{{totals.WRITTEN_PREMIUM}}\n");
+        answer(200, "{\"COMPANY_CD\": \"01\", \"WRITTEN_PREMIUM\": 0.1, \"DIA_RATE\": null}");
+        assertExit(SUCCESS, runAll7());
+        assertEquals("D,01,0.1,\r\nT,2,230000.50\r\n", output());
     }
 
     @Test
     void nestedObjectsAndListsStayNested() throws Exception {
         write(TEMPLATE_FILE, """
-                {{#each sales}}
-                O,{{ID}},{{customer.name}}
-                {{#each lines}}
-                L,{{SKU}},{{QTY}}
+                {{#each dwp}}
+                D,{{COMPANY_CD}},{{premium.WRITTEN_PREMIUM}}
+                {{#each surcharges}}
+                S,{{SURCHARGE_AMT}},{{SURCHARGE_TEXT}}
                 {{/each}}
                 {{/each}}
                 """);
-        writeReport(SALES_QTR, API_DEFINITION.replace(", dates: [SOLD_ON]", ""));
         answer(200, """
                 {"data": {"items": [
-                  {"ID": 12345678901234567, "customer": {"name": "Acme"}, "lines": [{"SKU": "a", "QTY": 2}, {"SKU": "b", "QTY": 1}]},
-                  {"ID": 2, "customer": null, "lines": []}
+                  {"COMPANY_CD": "01", "premium": {"WRITTEN_PREMIUM": 150000.50},
+                   "surcharges": [{"SURCHARGE_AMT": 1011, "SURCHARGE_TEXT": "Late filing surcharge"},
+                                  {"SURCHARGE_AMT": 9, "SURCHARGE_TEXT": "Audit, late"}]},
+                  {"COMPANY_CD": 12345678901234567, "premium": null, "surcharges": []}
                 ]}}""");
-        assertExit(SUCCESS, runSales());
-        assertEquals("O,12345678901234567,Acme\r\nL,a,2\r\nL,b,1\r\nO,2,\r\n", output());
+        assertExit(SUCCESS, runAll7());
+        assertEquals("D,01,150000.50\r\nS,1011,Late filing surcharge\r\nS,9,\"Audit, late\"\r\nD,12345678901234567,\r\n",
+                output());
     }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"'{\"data\": {\"items\": []}}'", "'{\"data\": {\"items\": null}}'"})
     void noRowsIsNoData(String body) throws Exception {
-        writeReport(SALES_QTR, API_DEFINITION.replace("type: CSV", "type: CSV\n  whenEmpty: SKIP"));
+        writeReport(ALL7_YTD, API_DEFINITION.replace("type: CSV", "type: CSV\n  whenEmpty: SKIP"));
         answer(200, body);
-        assertExit(SUCCESS, runSales());
+        assertExit(SUCCESS, runAll7());
         assertNoReport();
     }
 
@@ -164,125 +183,125 @@ class ApiReportTest extends EngineFixture {
     @Test
     void nullAndLeftOutFieldsAreBlank() throws Exception {
         write(TEMPLATE_FILE, """
-                {{#each sales}}
-                {{ITEM}},{{AMOUNT:0.00}},{{SOLD_ON:yyyyMMdd}},{{customer.name}}
-                {{#if AMOUNT}}
-                has an amount
+                {{#each dwp}}
+                {{COMPANY_CD}},{{WRITTEN_PREMIUM:0.00}},{{PREMIUM_MONTH:yyyyMMdd}},{{surcharge.SURCHARGE_TEXT}}
+                {{#if WRITTEN_PREMIUM}}
+                has a premium
                 {{/if}}
                 {{/each}}
                 """);
         answer(200, """
                 {"data": {"items": [
-                  {"ITEM": "A", "AMOUNT": null, "SOLD_ON": null, "customer": {"name": null}},
-                  {"ITEM": "B", "AMOUNT": 1, "SOLD_ON": "2025-10-01", "customer": null},
-                  {"ITEM": "C", "customer": {}},
-                  {"ITEM": "D", "AMOUNT": 2.5, "SOLD_ON": "2025-12-31", "customer": {"name": "Acme"}}
+                  {"COMPANY_CD": "01", "WRITTEN_PREMIUM": null, "PREMIUM_MONTH": null, "surcharge": {"SURCHARGE_TEXT": null}},
+                  {"COMPANY_CD": "02", "WRITTEN_PREMIUM": 1, "PREMIUM_MONTH": "2026-01-01", "surcharge": null},
+                  {"COMPANY_CD": "03", "surcharge": {}},
+                  {"COMPANY_CD": "04", "WRITTEN_PREMIUM": 2.5, "PREMIUM_MONTH": "2026-10-01T09:30:00",
+                   "surcharge": {"SURCHARGE_TEXT": "Late filing surcharge"}}
                 ]}}""");
-        assertExit(SUCCESS, runSales());
-        assertEquals("A,,,\r\nB,1.00,20251001,\r\nhas an amount\r\nC,,,\r\nD,2.50,20251231,Acme\r\nhas an amount\r\n", output());
+        assertExit(SUCCESS, runAll7());
+        assertEquals("01,,,\r\n02,1.00,20260101,\r\nhas a premium\r\n03,,,\r\n04,2.50,20261001,Late filing surcharge\r\n"
+                + "has a premium\r\n", output());
     }
 
     @Test
     void aFieldNoRowHasFailsTheReport(CapturedOutput console) throws Exception {
-        write(TEMPLATE_FILE, "{{#each sales}}\n{{ITEM}},{{AMOUNT}}\n{{/each}}\n");
-        answer(200, "{\"data\": {\"items\": [{\"ITEM\": \"A\"}, {\"ITEM\": \"B\"}]}}");
-        assertExit(REPORT_FAILURE, runSales(), console.getAll());
-        assertConsole(console, "Template uses data that is missing: {{AMOUNT}}");
+        write(TEMPLATE_FILE, "{{#each dwp}}\n{{COMPANY_CD}},{{WRITTEN_PREMIUM}}\n{{/each}}\n");
+        answer(200, "{\"data\": {\"items\": [{\"COMPANY_CD\": \"01\"}, {\"COMPANY_CD\": \"02\"}]}}");
+        assertExit(REPORT_FAILURE, runAll7(), console.getAll());
+        assertConsole(console, "Template uses data that is missing: {{WRITTEN_PREMIUM}}");
         assertNoReport();
     }
 
     @Test
     void aTemporaryFailureIsTriedAgain(CapturedOutput console) throws Exception {
         answer(503, "busy");
-        answer(200, SALES);
-        assertExit(SUCCESS, runSales(), console.getAll());
-        assertEquals(2, calls.size());
-        assertOut(console, "API SALES_API failed for dataset sales (HTTP 503: busy); trying again");
+        answer(200, DWP);
+        assertExit(SUCCESS, runAll7(), console.getAll());
+        assertEquals(3, calls.size(), "the premiums twice, then the totals");
+        assertOut(console, "API POLICY_API failed for dataset dwp (HTTP 503: busy); trying again");
     }
 
     @Test
     void aFailureThatLastsEndsTheRunForARerun(CapturedOutput console) throws Exception {
         answer(500, "{\"error\": \"down\"}");
-        assertExit(TEMPORARY_FAILURE, runSales(), console.getAll());
+        assertExit(TEMPORARY_FAILURE, runAll7(), console.getAll());
         assertEquals(3, calls.size(), "the first try and two more");
-        assertConsole(console, "API SALES_API failed for dataset sales after 3 tries: HTTP 500: {\"error\": \"down\"}");
+        assertConsole(console, "API POLICY_API failed for dataset dwp after 3 tries: HTTP 500: {\"error\": \"down\"}");
         assertNoReport();
     }
 
     @Test
     void noServerIsATemporaryFailure(CapturedOutput console) throws Exception {
         server.stop(0);
-        assertExit(TEMPORARY_FAILURE, runSales(), console.getAll());
+        assertExit(TEMPORARY_FAILURE, runAll7(), console.getAll());
         assertConsole(console, "after 3 tries: no connection");
     }
 
     @Test
     void aRefusedLoginIsInvalidAndNotTriedAgain(CapturedOutput console) throws Exception {
         answer(401, "");
-        assertExit(INVALID, runSales(), console.getAll());
+        assertExit(INVALID, runAll7(), console.getAll());
         assertEquals(1, calls.size());
-        assertConsole(console, "API SALES_API refused the login for dataset sales (HTTP 401); check report.apis.SALES_API.username"
+        assertConsole(console, "API POLICY_API refused the login for dataset dwp (HTTP 401); check report.apis.POLICY_API.username"
                 + " and password");
         assertPasswordIsNotShown(console);
     }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "404 | '{\"error\": \"no such year\"}'                 | API SALES_API answered HTTP 404 for dataset sales: {\"error\": \"no such year\"}",
-            "200 | '<html>oops</html>'                             | The answer of API SALES_API for dataset sales can't be used: the answer is not JSON",
+            "404 | '{\"error\": \"no such year\"}'                 | API POLICY_API answered HTTP 404 for dataset dwp: {\"error\": \"no such year\"}",
+            "200 | '<html>oops</html>'                             | The answer of API POLICY_API for dataset dwp can't be used: the answer is not JSON",
             "200 | '{\"items\": []}'                               | can't be used: the answer has no data (rows: data.items)",
             "200 | '{\"data\": {\"items\": [1, 2]}}'              | can't be used: item 1 of data.items is number, not an object",
             "200 | '{\"data\": {\"items\": \"none\"}}'             | can't be used: data.items is text, not a list of objects or one object",
-            "200 | '{\"data\": {\"items\": [{\"SOLD_ON\": \"31/12\"}]}}' | can't be used: row 1: SOLD_ON is '31/12', not a date"})
+            "200 | '{\"data\": {\"items\": [{\"PREMIUM_MONTH\": \"31/12\"}]}}' | can't be used: row 1: PREMIUM_MONTH is '31/12', not a date"})
     void anAnswerThatCantBeUsedFailsTheReport(int status, String body, String message, CapturedOutput console) throws Exception {
         answer(status, body);
-        assertExit(REPORT_FAILURE, runSales(), console.getAll());
+        assertExit(REPORT_FAILURE, runAll7(), console.getAll());
         assertConsole(console, message);
         assertNoReport();
     }
 
     @Test
     void severalObjectsForOneRowFailTheReport(CapturedOutput console) throws Exception {
-        writeReport(SALES_QTR, API_DEFINITION.replace(API_DATASET, "  sales: { api: SALES_API, path: /v1/sales, rows: data.items,"
+        writeReport(ALL7_YTD, API_DEFINITION.replace(API_DATASET, "  dwp:    { api: POLICY_API, path: /v1/all7/dwp, rows: data.items,"
                 + " shape: row }\n"));
-        write(TEMPLATE_FILE, "{{sales.ITEM}}\n");
-        assertExit(REPORT_FAILURE, runSales(), console.getAll());
-        assertConsole(console, "Dataset sales must give one row (shape: row), but gave several");
+        write(TEMPLATE_FILE, "{{dwp.COMPANY_CD}}\n");
+        assertExit(REPORT_FAILURE, runAll7(), console.getAll());
+        assertConsole(console, "Dataset dwp must give one row (shape: row), but gave several");
     }
 
     @Test
     void aTooLargeAnswerFailsTheReport(CapturedOutput console) throws Exception {
         appendSettings("      max-response-size: 10B\n");
-        assertExit(REPORT_FAILURE, runSales(), console.getAll());
-        assertConsole(console, "The answer of API SALES_API for dataset sales is larger than 10 bytes");
+        assertExit(REPORT_FAILURE, runAll7(), console.getAll());
+        assertConsole(console, "The answer of API POLICY_API for dataset dwp is larger than 10 bytes");
     }
 
     @Test
     void aReportMayMixQueriesAndApis() throws Exception {
-        writeReport(SALES_QTR, CsvReportTest.CSV_DEFINITION.replace(SQL_DATASET, SQL_DATASET
-                + "  totals: { api: SALES_API, path: \"/v1/totals/{REPORT_YEAR}\", shape: row }\n"));
-        write(TEMPLATE_FILE, "{{#each sales}}\n{{ITEM}},{{AMOUNT}}\n{{/each}}\nTotal,{{totals.AMOUNT}}\n");
-        answer(200, "{\"AMOUNT\": 720.5}");
-        assertExit(SUCCESS, runSales());
-        assertEquals("Laptop,700.00\r\nMouse,20.50\r\nTotal,720.5\r\n", output());
-        assertEquals(List.of("/v1/totals/2025"), calls);
+        writeReport(ALL7_YTD, CsvReportTest.CSV_DEFINITION.replace("  totals: { query: ../sql/all7-dwp-totals.sql, shape: row }\n",
+                "  totals: { api: POLICY_API, path: \"/v1/all7/totals/{REPORT_YEAR}\", shape: row }\n"));
+        assertExit(SUCCESS, runAll7());
+        assertEquals(ALL7_CSV, output());
+        assertEquals(List.of("/v1/all7/totals/2026"), calls);
     }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "'api: SALES_API, path'   | 'query: ../sql/sales.sql, api: SALES_API, path' | dataset sales: use either query or api, not both",
-            "'api: SALES_API, path'   | 'api: SALES_API, datasource: SALES_DB, path'    | dataset sales: datasource is only for a query",
-            "'api: SALES_API, '       | ''                                              | dataset sales: api is missing",
-            "'path: \"/v1'            | 'path: \"v1'                                    | dataset sales: path: 'v1/sales?region={REGION}&from={PERIOD_START}&to={PERIOD_END}' must start with one /",
-            "'{REGION}'               | '{AREA}'                                        | dataset sales: path: {AREA} is not a parameter",
-            "'{PERIOD_START}'         | '{PERIOD_START:HH}'                             | dataset sales: path: 'HH' is not a format for PERIOD_START (LocalDate)",
-            "'rows: data.items'       | 'rows: data items'                              | dataset sales: rows 'data items' must be field names joined by dots",
-            "'api: SALES_API'         | 'api: OTHER_API'                                | This server has no API OTHER_API (report.apis); its settings contain [SALES_API]"})
+            "'api: POLICY_API, path'  | 'query: ../sql/all7-dwp.sql, api: POLICY_API, path' | dataset dwp: use either query or api, not both",
+            "'api: POLICY_API, path'  | 'api: POLICY_API, datasource: POLICY_DB, path'     | dataset dwp: datasource is only for a query",
+            "'api: POLICY_API, '      | ''                                                 | dataset dwp: api is missing",
+            "'path: \"/v1/all7/dwp'   | 'path: \"v1/all7/dwp'                              | dataset dwp: path: 'v1/all7/dwp?from={YTD_START}&to={YTD_END}' must start with one /",
+            "'{YTD_END}'              | '{YTD_FINISH}'                                     | dataset dwp: path: {YTD_FINISH} is not a parameter",
+            "'{YTD_START}'            | '{YTD_START:HH}'                                   | dataset dwp: path: 'HH' is not a format for YTD_START (LocalDate)",
+            "'rows: data.items'       | 'rows: data items'                                 | dataset dwp: rows 'data items' must be field names joined by dots",
+            "'api: POLICY_API'        | 'api: OTHER_API'                                   | This server has no API OTHER_API (report.apis); its settings contain [POLICY_API]"})
     void mistakesInTheDefinition(String correct, String mistake, String problem, CapturedOutput console) throws Exception {
         String definition = API_DEFINITION.replace(correct, mistake);
         assertFalse(definition.equals(API_DEFINITION), "the mistake is not in the definition");
-        writeReport(SALES_QTR, definition);
-        assertExit(INVALID, runSales(), console.getAll());
+        writeReport(ALL7_YTD, definition);
+        assertExit(INVALID, runAll7(), console.getAll());
         assertConsole(console, problem);
         assertEquals(List.of(), calls);
         assertExit(INVALID, checkConfig());
@@ -290,28 +309,28 @@ class ApiReportTest extends EngineFixture {
 
     @Test
     void aReportWithAQueryStillNeedsItsDatasource(CapturedOutput console) throws Exception {
-        writeReport(SALES_QTR, CsvReportTest.CSV_DEFINITION.replace("database:\n  datasource: SALES_DB\n", ""));
-        assertExit(INVALID, runSales(), console.getAll());
+        writeReport(ALL7_YTD, CsvReportTest.CSV_DEFINITION.replace("database:\n  datasource: POLICY_DB\n", ""));
+        assertExit(INVALID, runAll7(), console.getAll());
         assertConsole(console, "database.datasource is missing");
     }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "'url: \"http://localhost'  | 'url: \"http://api.example.com' | report.apis.SALES_API.url must start with https://; only localhost may use http",
-            "'url: \"http://'           | 'url: \"http://me:pw@'          | report.apis.SALES_API.url must hold no login, ? or #",
-            "'username: reports'        | 'username: \"\"'                | report.apis.SALES_API: set both username and password, or neither"})
+            "'url: \"http://localhost'  | 'url: \"http://api.example.com' | report.apis.POLICY_API.url must start with https://; only localhost may use http",
+            "'url: \"http://'           | 'url: \"http://me:pw@'          | report.apis.POLICY_API.url must hold no login, ? or #",
+            "'username: reports'        | 'username: \"\"'                | report.apis.POLICY_API: set both username and password, or neither"})
     void mistakesInTheSettings(String correct, String mistake, String problem, CapturedOutput console) throws Exception {
         String settings = Files.readString(home.resolve("config/application.yaml"));
         write("config/application.yaml", settings.replace(correct, mistake));
-        assertExit(INVALID, runSales(), console.getAll());
+        assertExit(INVALID, runAll7(), console.getAll());
         assertConsole(console, problem);
     }
 
     @Test
     void aMissingPasswordVariableStopsTheEngine(CapturedOutput console) {
         System.clearProperty(PASSWORD_VARIABLE);
-        assertExit(INVALID, runSales(), console.getAll());
-        assertConsole(console, "report.apis.SALES_API.password uses the variable " + PASSWORD_VARIABLE + ", which is not set");
+        assertExit(INVALID, runAll7(), console.getAll());
+        assertConsole(console, "report.apis.POLICY_API.password uses the variable " + PASSWORD_VARIABLE + ", which is not set");
     }
 
     /** The test's own answers, in turn, in place of the fixture's. */
@@ -325,8 +344,10 @@ class ApiReportTest extends EngineFixture {
         }
     }
 
+    /** The file, with RUN_TIMESTAMP in place of the time in the header line. */
     private String output() throws IOException {
-        return Files.readString(home.resolve(OUTPUT).resolve(CSV_FILE));
+        return Files.readString(home.resolve(OUTPUT).resolve(CSV_FILE)).replaceFirst("^(H,[^\r\n]*),\\d{14}(?=\r?\n)",
+                "$1,RUN_TIMESTAMP");
     }
 
     private void assertPasswordIsNotShown(CapturedOutput console) throws IOException {
