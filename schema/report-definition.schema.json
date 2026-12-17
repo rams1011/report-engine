@@ -6,14 +6,14 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["formatVersion", "reportId", "owner", "datasets", "output", "destination"],
-  "$comment.database": "database.datasource is needed when a query or lookup has no datasource of its own; a report that only calls APIs needs none.",
-  "if": {
-    "properties": {
-      "datasets": { "additionalProperties": { "not": { "required": ["query"], "not": { "required": ["datasource"] } } } },
-      "parameters": { "items": { "not": { "properties": { "source": { "const": "lookup" } }, "required": ["source"], "not": { "required": ["datasource"] } } } }
-    }
+  "$comment.database": "database.datasource is needed when a query or lookup has no datasource of its own; a report that only calls APIs needs none. Written as 'not' (some query or lookup lacks a datasource, and database.datasource is missing), not as if/else: IntelliJ mixed the else branch into every block and offered the report's top-level keys inside output.",
+  "not": {
+    "anyOf": [
+      { "properties": { "datasets": { "not": { "additionalProperties": { "not": { "required": ["query"], "not": { "required": ["datasource"] } } } } } }, "required": ["datasets"] },
+      { "properties": { "parameters": { "not": { "items": { "not": { "properties": { "source": { "const": "lookup" } }, "required": ["source"], "not": { "required": ["datasource"] } } } } } }, "required": ["parameters"] }
+    ],
+    "not": { "required": ["database"], "properties": { "database": { "required": ["datasource"] } } }
   },
-  "else": { "required": ["database"], "properties": { "database": { "required": ["datasource"] } } },
   "properties": {
     "formatVersion": {
       "description": "Version of this file format. Always 1.",
@@ -183,60 +183,91 @@
           "type": "string"
         }
       },
-      "$comment": "IntelliJ ignores 'key: false', so a key that doesn't belong gets an impossible value. IntelliJ shows it as the message.",
+      "$comment": "Rules between keys are written only as 'not': IntelliJ suggests keys and values from every if/then/else and oneOf branch, whatever the data. Each key's description says when it applies.",
       "allOf": [
-        {
-          "if": { "properties": { "source": { "const": "input" } }, "required": ["source"] },
-          "else": { "properties": { "required": { "const": "(only for source input)" }, "default": { "const": "(only for source input)" } } }
-        },
-        {
-          "if": { "properties": { "source": { "const": "fixed" } }, "required": ["source"] },
-          "then": { "required": ["value"] },
-          "else": { "properties": { "value": { "const": "(only for source fixed)" }, "overridable": { "const": "(only for source fixed)" } } }
-        },
-        {
-          "if": { "properties": { "source": { "const": "derived" } }, "required": ["source"] },
-          "then": { "required": ["expression"] },
-          "else": { "properties": { "expression": { "const": "(only for source derived)" } } }
-        },
-        {
-          "if": { "properties": { "source": { "const": "lookup" } }, "required": ["source"] },
-          "then": { "required": ["query"] },
-          "else": { "properties": { "query": { "const": "(only for source lookup)" }, "datasource": { "const": "(only for source lookup)" } } }
-        },
-        {
-          "if": { "properties": { "source": { "const": "system" } }, "required": ["source"] },
-          "then": { "properties": { "name": { "enum": ["RUN_TIMESTAMP"] }, "type": { "enum": ["LocalDateTime"] } } }
-        },
-        {
-          "if": { "properties": { "source": { "enum": ["lookup", "derived", "system"] } }, "required": ["source"] },
-          "then": { "properties": { "multiple": { "const": false } } }
-        },
-        {
-          "if": {
+        { "$comment": "required and default: only for source input.",
+          "not": { "properties": { "source": { "not": { "const": "input" } } }, "required": ["source"], "anyOf": [{ "required": ["required"] }, { "required": ["default"] }] } },
+        { "$comment": "source fixed needs value.",
+          "not": { "properties": { "source": { "const": "fixed" } }, "required": ["source"], "not": { "required": ["value"] } } },
+        { "$comment": "value and overridable: only for source fixed.",
+          "not": { "properties": { "source": { "not": { "const": "fixed" } } }, "required": ["source"], "anyOf": [{ "required": ["value"] }, { "required": ["overridable"] }] } },
+        { "$comment": "source derived needs expression.",
+          "not": { "properties": { "source": { "const": "derived" } }, "required": ["source"], "not": { "required": ["expression"] } } },
+        { "$comment": "expression: only for source derived.",
+          "not": { "properties": { "source": { "not": { "const": "derived" } } }, "required": ["source", "expression"] } },
+        { "$comment": "source lookup needs query.",
+          "not": { "properties": { "source": { "const": "lookup" } }, "required": ["source"], "not": { "required": ["query"] } } },
+        { "$comment": "query and datasource: only for source lookup.",
+          "not": { "properties": { "source": { "not": { "const": "lookup" } } }, "required": ["source"], "anyOf": [{ "required": ["query"] }, { "required": ["datasource"] }] } },
+        { "$comment": "source system is RUN_TIMESTAMP, a LocalDateTime.",
+          "not": {
+            "properties": { "source": { "const": "system" } },
+            "required": ["source"],
+            "anyOf": [
+              { "properties": { "name": { "not": { "const": "RUN_TIMESTAMP" } } }, "required": ["name"] },
+              { "properties": { "type": { "not": { "const": "LocalDateTime" } } }, "required": ["type"] }
+            ]
+          } },
+        { "$comment": "multiple: true only for the sources input, fixed and environment.",
+          "not": { "properties": { "source": { "enum": ["lookup", "derived", "system"] }, "multiple": { "const": true } }, "required": ["source", "multiple"] } },
+        { "$comment": "An optional input with several values needs a default.",
+          "not": {
             "properties": { "source": { "const": "input" }, "multiple": { "const": true }, "required": { "const": false } },
-            "required": ["source", "multiple"]
-          },
-          "then": { "required": ["default"] }
-        },
-        {
-          "if": { "properties": { "type": { "enum": ["Integer", "Long", "BigDecimal"] } }, "required": ["type"] },
-          "else": { "properties": { "min": { "const": "(only for numbers)" }, "max": { "const": "(only for numbers)" } } }
-        },
-        {
-          "if": { "properties": { "type": { "const": "String" } }, "required": ["type"] },
-          "else": { "properties": { "pattern": { "const": "(only for type String)" } } }
-        }
+            "required": ["source", "multiple"],
+            "not": { "required": ["default"] }
+          } },
+        { "$comment": "min and max: only for numbers.",
+          "not": { "properties": { "type": { "not": { "enum": ["Integer", "Long", "BigDecimal"] } } }, "required": ["type"], "anyOf": [{ "required": ["min"] }, { "required": ["max"] }] } },
+        { "$comment": "pattern: only for type String.",
+          "not": { "properties": { "type": { "not": { "const": "String" } } }, "required": ["type", "pattern"] } }
       ]
+    },
+
+    "csvSettings": {
+      "description": "How the CSV file is written; only for type CSV. Each key can be left out.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "delimiter": {
+          "description": "Between the fields: , (used if left out), ; | or TAB.",
+          "enum": [",", ";", "|", "TAB"],
+          "default": ","
+        },
+        "encoding": {
+          "description": "UTF-8 (used if left out) or windows-1252. A value that windows-1252 can't hold fails the run.",
+          "enum": ["UTF-8", "windows-1252"],
+          "default": "UTF-8"
+        },
+        "bom": {
+          "description": "Write a UTF-8 byte-order mark first, so that Excel reads accents correctly. Only for UTF-8. false if left out.",
+          "type": "boolean",
+          "default": false
+        },
+        "lineEnding": {
+          "description": "CRLF (used if left out, as RFC 4180 says) or LF.",
+          "enum": ["CRLF", "LF"],
+          "default": "CRLF"
+        },
+        "protectFormulas": {
+          "description": "Put ' before a text value starting with = + - @, so that a spreadsheet does not run it as a formula. Numbers are never changed. true if left out.",
+          "type": "boolean",
+          "default": true
+        }
+      }
     },
 
     "dataset": {
       "description": "One query of the report, or one call to an API that answers with JSON.",
       "type": "object",
       "additionalProperties": false,
-      "oneOf": [
-        { "required": ["query"], "not": { "anyOf": [{ "required": ["api"] }, { "required": ["path"] }, { "required": ["rows"] }, { "required": ["dates"] }] } },
-        { "required": ["api", "path"], "not": { "anyOf": [{ "required": ["query"] }, { "required": ["datasource"] }] } }
+      "$comment": "Rules between keys are written only as 'not', as for a parameter.",
+      "allOf": [
+        { "$comment": "A query or an api.",
+          "not": { "not": { "anyOf": [{ "required": ["query"] }, { "required": ["api"] }] } } },
+        { "$comment": "A query has no api, path, rows or dates.",
+          "not": { "required": ["query"], "anyOf": [{ "required": ["api"] }, { "required": ["path"] }, { "required": ["rows"] }, { "required": ["dates"] }] } },
+        { "$comment": "An api needs a path and has no datasource.",
+          "not": { "required": ["api"], "anyOf": [{ "not": { "required": ["path"] } }, { "required": ["datasource"] }] } }
       ],
       "properties": {
         "query": { "$ref": "#/definitions/sqlFile" },
@@ -282,20 +313,27 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["fileName"],
-      "if": { "properties": { "type": { "const": "CSV" } }, "required": ["type"] },
-      "then": {
-        "properties": {
-          "fileName": { "pattern": "\\.csv$" },
-          "maxRows": { "maximum": 1000000 }
-        }
-      },
-      "else": {
-        "required": ["template"],
-        "properties": {
-          "fileName": { "pattern": "\\.xlsx$" }
-        },
-        "not": { "required": ["csv"] }
-      },
+      "$comment": "Rules between keys are written only as 'not', as for a parameter. IntelliJ therefore offers csv for Excel too; its description says it is only for CSV, and using it there is an error.",
+      "allOf": [
+        { "$comment": "type CSV: the file name ends with .csv, and at most 1000000 rows.",
+          "not": {
+            "properties": { "type": { "const": "CSV" } },
+            "required": ["type"],
+            "anyOf": [
+              { "properties": { "fileName": { "not": { "pattern": "[.]csv$" } } }, "required": ["fileName"] },
+              { "properties": { "maxRows": { "exclusiveMinimum": 1000000 } }, "required": ["maxRows"] }
+            ]
+          } },
+        { "$comment": "type EXCEL, or left out: a template, a file name ending with .xlsx, and no csv.",
+          "not": {
+            "properties": { "type": { "not": { "const": "CSV" } } },
+            "anyOf": [
+              { "not": { "required": ["template"] } },
+              { "properties": { "fileName": { "not": { "pattern": "[.]xlsx$" } } }, "required": ["fileName"] },
+              { "required": ["csv"] }
+            ]
+          } }
+      ],
       "properties": {
         "type": {
           "description": "The kind of file. EXCEL fills an Excel template (used if left out). CSV fills a CSV template, a text file with the same placeholders, or without a template writes the one dataset as it is.",
@@ -344,38 +382,7 @@
             "time": { "description": "HH:mm:ss if left out.", "type": "string" }
           }
         },
-        "csv": {
-          "description": "How the CSV file is written; only for type CSV. Each key can be left out.",
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "delimiter": {
-              "description": "Between the fields: , (used if left out), ; | or TAB.",
-              "enum": [",", ";", "|", "TAB"],
-              "default": ","
-            },
-            "encoding": {
-              "description": "UTF-8 (used if left out) or windows-1252. A value that windows-1252 can't hold fails the run.",
-              "enum": ["UTF-8", "windows-1252"],
-              "default": "UTF-8"
-            },
-            "bom": {
-              "description": "Write a UTF-8 byte-order mark first, so that Excel reads accents correctly. Only for UTF-8. false if left out.",
-              "type": "boolean",
-              "default": false
-            },
-            "lineEnding": {
-              "description": "CRLF (used if left out, as RFC 4180 says) or LF.",
-              "enum": ["CRLF", "LF"],
-              "default": "CRLF"
-            },
-            "protectFormulas": {
-              "description": "Put ' before a text value starting with = + - @, so that a spreadsheet does not run it as a formula. Numbers are never changed. true if left out.",
-              "type": "boolean",
-              "default": true
-            }
-          }
-        }
+        "csv": { "$ref": "#/definitions/csvSettings" }
       }
     },
 

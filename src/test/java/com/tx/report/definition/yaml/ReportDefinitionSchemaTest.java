@@ -25,6 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -96,6 +97,18 @@ class ReportDefinitionSchemaTest {
         assertDoesNotThrow(() -> engineCheck(DEFINITION));
     }
 
+    /** The files people open in IntelliJ: every demo report must be correct for the schema. */
+    @Test
+    void theSchemaAcceptsEveryDemoReport() throws Exception {
+        try (var files = Files.list(Path.of("demo/definitions/reports"))) {
+            List<Path> reports = files.filter(file -> file.toString().endsWith(".yaml")).sorted().toList();
+            assertFalse(reports.isEmpty(), "no demo reports");
+            for (Path report : reports) {
+                assertEquals(List.of(), schema.validate(Files.readString(report), InputFormat.YAML), report.toString());
+            }
+        }
+    }
+
     @Test
     void theOutputTypeCanBeLeftOut() throws Exception {
         String definition = DEFINITION.replace("  type: EXCEL\n", "");
@@ -140,6 +153,7 @@ class ReportDefinitionSchemaTest {
     @CsvSource(delimiter = '|', value = {
             "yyyyMMddHHmmss}.csv               | yyyyMMddHHmmss}.xlsx",
             "maxRows: 5000                     | maxRows: 1000001",
+            "maxRows: 5000                     | maxRow: 5000",
             "delimiter: TAB                    | delimiter: TABS",
             "encoding: windows-1252            | encoding: latin1",
             "lineEnding: LF                    | lineEnding: CR",
@@ -175,6 +189,11 @@ class ReportDefinitionSchemaTest {
     void bothAcceptAnApiDefinitionWithoutADatabase() throws Exception {
         assertFalse(API_DEFINITION.contains("database:") || API_DEFINITION.contains("query: ../sql/all7-dwp.sql"));
         assertEquals(List.of(), schema.validate(API_DEFINITION, InputFormat.YAML));
+        String queryWithItsOwnDatabase = API_DEFINITION.replace("totals: { api: POLICY_API, path: \"/v1/all7/totals/{REPORT_YEAR}\", shape: row }",
+                "totals: { query: ../sql/all7-dwp-totals.sql, datasource: OTHER_DB, shape: row }");
+        assertNotEquals(API_DEFINITION, queryWithItsOwnDatabase);
+        assertEquals(List.of(), schema.validate(queryWithItsOwnDatabase, InputFormat.YAML), "a query with its own datasource");
+        engineCheck(queryWithItsOwnDatabase);
         ReportDefinition.Dataset dwp = engineCheck(API_DEFINITION).datasets().get(1);
         assertEquals(new ReportDefinition.ApiCall("POLICY_API", "/v1/all7/dwp?year={REPORT_YEAR}&to={YTD_END:yyyyMMdd}", "data.items",
                 List.of("PREMIUM_MONTH")), dwp.api());
@@ -190,7 +209,8 @@ class ReportDefinitionSchemaTest {
             "'totals: { api: POLICY_API, '        | 'totals: { '",
             "'rows: data.items'                   | 'rows: data..items'",
             "'dates: [PREMIUM_MONTH]'             | 'dates: [\"1st\"]'",
-            "'query: ../sql/ytd-start.sql, datasource: OTHER_DB' | 'query: ../sql/ytd-start.sql'"})
+            "'query: ../sql/ytd-start.sql, datasource: OTHER_DB' | 'query: ../sql/ytd-start.sql'",
+            "'totals: { api: POLICY_API, path: \"/v1/all7/totals/{REPORT_YEAR}\", shape: row }' | 'totals: { query: ../sql/all7-dwp-totals.sql, shape: row }'"})
     void bothRefuseTheSameApiMistakes(String correct, String mistake) {
         String definition = API_DEFINITION.replace(correct, mistake);
         assertNotEquals(API_DEFINITION, definition, "the mistake is not in the definition");
@@ -223,6 +243,11 @@ class ReportDefinitionSchemaTest {
             "source: environment               | source: lookup",
             "source: environment               | source: derived",
             "source: environment               | source: system",
+            "'LocalDateTime, source: system'   | 'LocalDate, source: system'",
+            "'value: 10, overridable: true'    | 'overridable: true'",
+            "'source: derived, expression: \"yearEnd(REPORT_YEAR)\"' | 'source: derived'",
+            "'source: lookup, query: ../sql/ytd-start.sql, ' | 'source: lookup, '",
+            "'min: 2000, max: 2100'           | 'min: 2000, max: 2100, pattern: \"[0-9]+\"'",
             "'default: \"01,02\", multiple'    | multiple",
             "'query: ../sql/ytd-start.sql,'       | 'query: ../sql/ytd-start.sql, multiple: true,'",
             "sensitive: true                   | 'sensitive: true, min: 1'",
@@ -256,8 +281,61 @@ class ReportDefinitionSchemaTest {
         assertKeys(YamlReportDefinitionStore.Dataset.class, "/definitions/dataset/properties");
         assertKeys(YamlReportDefinitionStore.Output.class, "/definitions/output/properties");
         assertKeys(YamlReportDefinitionStore.TextFormats.class, "/definitions/output/properties/textFormats/properties");
-        assertKeys(YamlReportDefinitionStore.Csv.class, "/definitions/output/properties/csv/properties");
+        assertKeys(YamlReportDefinitionStore.Csv.class, "/definitions/csvSettings/properties");
         assertKeys(YamlReportDefinitionStore.Destination.class, "/definitions/destination/properties");
+    }
+
+    /**
+     * IntelliJ suggests keys and values from every if/then/else, oneOf and anyOf branch, whatever the data: under
+     * output it offered the report's own keys, and for a parameter's type only LocalDateTime. So each key is declared
+     * once, in its block's properties, and rules between keys are written only as 'not', which IntelliJ does not
+     * suggest from.
+     */
+    @Test
+    void everyRuleBetweenKeysIsANotThatIntelliJDoesNotSuggestFrom() {
+        List<String> problems = new ArrayList<>();
+        intelliJSafe(json, "", false, problems);
+        assertEquals(List.of(), problems);
+    }
+
+    private static void intelliJSafe(JsonNode schema, String path, boolean insideNot, List<String> problems) {
+        if (!schema.isObject()) {
+            return;
+        }
+        for (String keyword : schema.propertyNames()) {
+            JsonNode value = schema.get(keyword);
+            String at = path + "/" + keyword;
+            switch (keyword) {
+                case "if", "then", "else", "oneOf" -> problems.add(at + ": write the rule as 'not'");
+                case "anyOf" -> {
+                    if (!insideNot) {
+                        problems.add(at + ": only inside 'not'");
+                    }
+                    value.forEach(branch -> intelliJSafe(branch, at, true, problems));
+                }
+                case "allOf" -> {
+                    for (JsonNode entry : value) {
+                        boolean rule = entry.has("not") && !entry.has("properties");
+                        boolean reference = entry.has("$ref") && entry.size() == 1;
+                        if (!insideNot && !rule && !reference) {
+                            problems.add(at + ": only 'not' rules or one $ref");
+                        }
+                        intelliJSafe(entry, at, insideNot, problems);
+                    }
+                }
+                case "not" -> intelliJSafe(value, at, true, problems);
+                case "propertyNames" -> {
+                    if (value.has("enum")) {
+                        problems.add(at + ": IntelliJ offers its values as keys; declare the keys in properties");
+                    }
+                    intelliJSafe(value, at, insideNot, problems);
+                }
+                case "properties", "definitions" -> value.propertyNames().forEach(
+                        name -> intelliJSafe(value.get(name), at + "/" + name, insideNot, problems));
+                case "items", "additionalProperties" -> intelliJSafe(value, at, insideNot, problems);
+                default -> { }
+            }
+        }
     }
 
     @Test
@@ -267,9 +345,9 @@ class ReportDefinitionSchemaTest {
         assertChoices(ReportDefinition.Shape.values(), ReportDefinition.Shape::label, "/definitions/dataset/properties/shape");
         assertChoices(ReportDefinition.OutputType.values(), Enum::name, "/definitions/output/properties/type");
         assertChoices(ReportDefinition.WhenEmpty.values(), Enum::name, "/definitions/output/properties/whenEmpty");
-        assertChoices(ReportDefinition.Delimiter.values(), ReportDefinition.Delimiter::label, "/definitions/output/properties/csv/properties/delimiter");
-        assertChoices(ReportDefinition.Encoding.values(), ReportDefinition.Encoding::label, "/definitions/output/properties/csv/properties/encoding");
-        assertChoices(ReportDefinition.LineEnding.values(), Enum::name, "/definitions/output/properties/csv/properties/lineEnding");
+        assertChoices(ReportDefinition.Delimiter.values(), ReportDefinition.Delimiter::label, "/definitions/csvSettings/properties/delimiter");
+        assertChoices(ReportDefinition.Encoding.values(), ReportDefinition.Encoding::label, "/definitions/csvSettings/properties/encoding");
+        assertChoices(ReportDefinition.LineEnding.values(), Enum::name, "/definitions/csvSettings/properties/lineEnding");
         assertEquals(CommandLine.RESERVED, strings(json.at("/definitions/name/not/enum")));
         assertEquals(ReportDefinition.Output.DEFAULT_MAX_ROWS, json.at("/definitions/output/properties/maxRows/default").intValue());
     }
