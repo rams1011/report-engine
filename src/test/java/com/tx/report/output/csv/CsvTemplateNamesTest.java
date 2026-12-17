@@ -61,6 +61,7 @@ class CsvTemplateNamesTest {
         assertEquals(List.of(problem), problems(template));
     }
 
+    /** Checks a template against the test's parameters and datasets. */
     private static List<String> problems(String template) {
         return CsvTemplateNames.problems(CsvTemplate.parse(template, ','), PARAMETERS, DATASETS);
     }

@@ -17,13 +17,9 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Turns an API's JSON answer into rows: a list of objects gives one row each, one object gives one row, {@code null}
- * none. Nested objects and lists stay as they are, so a template reads {@code {{customer.name}}} or
- * {@code {{#each lines}}}. Numbers are exact ({@code BigDecimal}, or {@code Long} for whole ones).
- * <p>
- * Many APIs leave a field out when its value is null. So a field that some rows have and others don't is
- * {@code null} in the others, at every depth; a field that no row has stays missing, and a template that uses it
- * fails, as a misspelt name should.
+ * Turns an API's JSON answer into rows: a list of objects gives one row each, one object gives one row and
+ * {@code null} none. Nested objects and lists are kept, and numbers are exact. A field that some rows have and others
+ * leave out is {@code null} in the others, at every depth.
  */
 final class JsonRows {
 
@@ -36,8 +32,12 @@ final class JsonRows {
     }
 
     /**
+     * Reads an answer's rows.
+     *
+     * @param body  the answer's bytes
      * @param rows  where the rows are, such as {@code data.items}; {@code null} for the whole answer
-     * @param dates fields whose text is read as a date or date and time
+     * @param dates fields whose text is read as a date or date-time
+     * @return the rows
      * @throws IllegalArgumentException with what is wrong with the answer
      */
     static List<Map<String, Object>> read(byte[] body, String rows, List<String> dates) {
@@ -79,8 +79,10 @@ final class JsonRows {
     }
 
     /**
-     * Gives each object every field that any of them has, as {@code null} where it lacks one. Then does the same,
-     * field by field, for the objects nested in them, directly or in lists. Names are compared without case.
+     * Gives each object every field that any of them has, as {@code null} where it lacks one, and does the same for
+     * the objects nested in them. Names are compared ignoring case.
+     *
+     * @param objects the objects, changed in place
      */
     @SuppressWarnings("unchecked")
     static void fillMissing(List<Map<String, Object>> objects) {
@@ -112,6 +114,7 @@ final class JsonRows {
         nested.values().forEach(JsonRows::fillMissing);
     }
 
+    /** Returns the node at a dotted path in the answer; fails when a part is missing. */
     private static JsonNode at(JsonNode answer, String path) {
         JsonNode current = answer;
         StringBuilder walked = new StringBuilder();
@@ -126,7 +129,7 @@ final class JsonRows {
         return current;
     }
 
-    /** The field with this name, or with the name in other case; {@code null} if there is none. */
+    /** Returns the field with a name, matched ignoring case, or {@code null} when there is none. */
     private static JsonNode field(JsonNode object, String name) {
         JsonNode exact = object.get(name);
         if (exact != null) {
@@ -140,6 +143,7 @@ final class JsonRows {
         return null;
     }
 
+    /** Converts a JSON object to a row, reading date fields as dates. */
     private static Map<String, Object> row(JsonNode object, Set<String> dates, int number) {
         Map<String, Object> row = new LinkedHashMap<>();
         for (Map.Entry<String, JsonNode> entry : object.properties()) {
@@ -152,6 +156,7 @@ final class JsonRows {
         return row;
     }
 
+    /** Reads a date field's text as a date or date-time; fails when it is not one. */
     private static Object date(String field, Object value, int number) {
         Object date = value instanceof String text && !text.isBlank() ? TemplateDates.parse(text) : null;
         if (date == null) {
@@ -161,6 +166,7 @@ final class JsonRows {
         return date;
     }
 
+    /** Converts a JSON value to a Java value: maps, lists, exact numbers, booleans and text. */
     private static Object value(JsonNode node) {
         if (node == null || node.isNull()) {
             return null;
@@ -191,10 +197,12 @@ final class JsonRows {
         return node.asString();
     }
 
+    /** Returns where the rows are, for messages. */
     private static String where(String rows) {
         return rows == null ? "the answer" : rows;
     }
 
+    /** Returns a JSON value's kind for messages, such as {@code text} or {@code number}. */
     private static String kind(JsonNode node) {
         return node.getNodeType().name().toLowerCase(Locale.ROOT).replace("string", "text");
     }

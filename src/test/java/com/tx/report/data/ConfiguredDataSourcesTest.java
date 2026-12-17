@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** What can be checked for SQL Server without a server. */
+/** Tests the data source settings that can be checked without a SQL Server. */
 class ConfiguredDataSourcesTest {
 
     private static final String REPORT_ID = "QUICKSOLVER_ALL7_YTD";
@@ -73,7 +73,7 @@ class ConfiguredDataSourcesTest {
         }
     }
 
-    /** A report whose own settings are {@code own}, as the definition store gives it. */
+    /** Returns a report with its own database settings, as the definition store gives it. */
     private static ReportDefinition report(DatabaseSettings own) {
         return new ReportDefinition(REPORT_ID, "o", H2_NAME, TestSettings.DATABASE.overriddenBy(own),
                 List.of(), List.of(), null, null);

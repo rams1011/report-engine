@@ -6,8 +6,7 @@ import com.tx.report.parameter.ParameterLog;
 import com.tx.report.run.ExitCode;
 import com.tx.report.run.ReportException;
 import com.tx.report.run.RunLog;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -26,33 +25,44 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Calls a web API and reads its JSON answer as rows ({@link JsonRows}). The login goes with every call as HTTP Basic
- * authentication and is never logged. A failure that may pass (no connection, a timeout, 429 or 5xx) is tried again,
- * then ends the run with exit code 1; a refused login with exit code 3; any other answer that can't be used with 2.
+ * Calls a web API and reads its JSON answer as rows. The login is sent as HTTP Basic authentication and never logged.
+ * A failure that may pass, such as a timeout, 429 or 5xx, is tried again and then ends the run with exit code 1; a
+ * refused login ends it with exit code 3, and any other unusable answer with exit code 2.
  */
+@Slf4j
 @Component
 public class ApiDatasetReader {
-
-    private static final Logger log = LoggerFactory.getLogger(ApiDatasetReader.class);
     private static final int TOO_MANY_REQUESTS = 429;
     private static final int SHOWN_ANSWER = 300;
 
     private final Map<String, EngineSettings.Api> apis;
 
+    /** Creates the reader for the APIs in the settings. */
     ApiDatasetReader(EngineSettings settings) {
         this.apis = settings.apis();
     }
 
-    /** The API with this name in the settings. */
+    /**
+     * Returns an API's settings.
+     *
+     * @param name the API's logical name
+     * @return the settings
+     * @throws com.tx.report.run.ReportException with exit code 3 if this server has no such API
+     */
     public EngineSettings.Api api(String name) {
         return EngineSettings.named(apis, name, "This server has no API " + name + " (report.apis)");
     }
 
     /**
+     * Calls a dataset's API and reads the answer's rows.
+     *
+     * @param report  the report
+     * @param dataset the dataset with the API and its path
      * @param values  typed parameter values by name
      * @param maxRows the most rows there may be
      * @param tooMany the message for more rows than that
      * @return the rows in the answer's order
+     * @throws com.tx.report.run.ReportException if the call fails or the answer cannot be used
      */
     public List<Map<String, Object>> read(ReportDefinition report, ReportDefinition.Dataset dataset, Map<String, Object> values,
                                           int maxRows, String tooMany) {
@@ -86,9 +96,16 @@ public class ApiDatasetReader {
         return rows;
     }
 
+    /**
+     * An API's answer.
+     *
+     * @param body  the answer's bytes
+     * @param tries how many calls it took
+     */
     private record Answer(byte[] body, int tries) {
     }
 
+    /** Calls the API, trying again after a failure that may pass. */
     private Answer call(EngineSettings.Api api, String name, URI address, String what) {
         HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(api.connectTimeout())
@@ -141,7 +158,7 @@ public class ApiDatasetReader {
         }
     }
 
-    /** The whole answer, unless it is larger than allowed. */
+    /** Reads the whole answer, failing when it is larger than allowed. */
     private static byte[] read(InputStream body, long max, String name, String what) throws IOException {
         try (InputStream in = body) {
             byte[] bytes = in.readNBytes((int) Math.min(max + 1, Integer.MAX_VALUE - 8));
@@ -153,12 +170,13 @@ public class ApiDatasetReader {
         }
     }
 
-    /** The start of an answer, for a message. */
+    /** Returns the start of an answer, for a message. */
     private static String shown(byte[] body) {
         String text = new String(body, 0, Math.min(body.length, SHOWN_ANSWER), StandardCharsets.UTF_8).strip();
         return text.isEmpty() ? "" : ": " + text.replaceAll("\\s+", " ") + (body.length > SHOWN_ANSWER ? " ..." : "");
     }
 
+    /** Waits before trying again; an interrupt ends the run with exit code 1. */
     private static void sleep(Duration wait) {
         try {
             Thread.sleep(wait.toMillis());
@@ -168,6 +186,7 @@ public class ApiDatasetReader {
         }
     }
 
+    /** Returns a failure with exit code 2. */
     private static ReportException failure(String message) {
         return new ReportException(ExitCode.REPORT_FAILURE, message, null);
     }

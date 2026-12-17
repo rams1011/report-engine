@@ -27,15 +27,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/** Entry point: one process produces one report and returns an {@link ExitCode}. */
+/** The entry point: one process produces one report, or checks definitions, and returns an {@link ExitCode}. */
 @SpringBootApplication
 @ConfigurationPropertiesScan
 public class ReportEngineApplication {
 
-    /** The engine's name: in Elastic, and for SQL Server as the application of its connections. */
+    /** The engine's name in Elastic, and the application name SQL Server shows for its connections. */
     public static final String NAME = "report-engine";
-    /** System properties the engine sets for Spring and reads back. */
+    /** System property with the engine's home folder, set for Spring and read back. */
     public static final String HOME_PROPERTY = "report.home";
+    /** System property with the run's environment, set for Spring and read back. */
     public static final String ENVIRONMENT_PROPERTY = "report.env";
     /** The environment variable of a server that belongs to one environment. */
     public static final String ENVIRONMENT_VARIABLE = "REPORT_ENV";
@@ -54,11 +55,21 @@ public class ReportEngineApplication {
     /** The ECS version of the JSON log lines, as Spring Boot writes them. */
     private static final String ECS_VERSION = "8.11";
 
+    /**
+     * Runs the engine and exits with the run's exit code.
+     *
+     * @param args the {@code --NAME=value} arguments from Control-M
+     */
     public static void main(String[] args) {
         System.exit(execute(args));
     }
 
-    /** Runs the report and returns the exit code; never throws. */
+    /**
+     * Runs the report or the check. It never throws.
+     *
+     * @param args the {@code --NAME=value} arguments from Control-M
+     * @return the exit code
+     */
     static int execute(String... args) {
         CommandLine commandLine = CommandLine.parse(args);
         // First of all, so that errors while Spring starts carry the IDs too.
@@ -82,6 +93,7 @@ public class ReportEngineApplication {
         }
     }
 
+    /** Starts Spring with the environment's settings and the run's own log file. */
     private static ConfigurableApplicationContext start(Path home, Path logFile, CommandLine commandLine) {
         SpringApplication application = new SpringApplication(ReportEngineApplication.class);
         // Arguments are report parameters only; they must never change the engine's settings.
@@ -102,8 +114,8 @@ public class ReportEngineApplication {
     }
 
     /**
-     * The environment of this run. A server with its own {@code REPORT_ENV} belongs to that environment, whatever a
-     * job says. Only on a server without one, which runs several environments, does the job choose.
+     * Decides the run's environment. A server with its own {@code REPORT_ENV} belongs to that environment, whatever
+     * the job says; only on a server without one does the job choose.
      */
     private static String environment(Path home, CommandLine commandLine) {
         String server = serverEnvironment();
@@ -127,15 +139,19 @@ public class ReportEngineApplication {
         return name;
     }
 
+    /** Returns the server's own environment, or an empty string when it has none. */
     private static String serverEnvironment() {
         return lowerCase(System.getProperty(ENVIRONMENT_PROPERTY, System.getenv(ENVIRONMENT_VARIABLE)));
     }
 
+    /** Returns a name trimmed and in lower case; {@code null} becomes empty. */
     private static String lowerCase(String name) {
         return name == null ? "" : name.strip().toLowerCase(Locale.ROOT);
     }
 
+    /** Runs the report or the check in the started application, logs any failure, and returns the exit code. */
     private static ExitCode run(ConfigurableApplicationContext context, CommandLine commandLine, String traceId) {
+        // Not @Slf4j: a static logger would start logback before main() sets the properties its log file needs.
         Logger log = LoggerFactory.getLogger(ReportEngineApplication.class);
         String task = commandLine.checkConfig() ? "Configuration check" : "Report " + commandLine.reportId();
         try {
@@ -156,7 +172,7 @@ public class ReportEngineApplication {
         }
     }
 
-    /** Settings that cannot even be read stop Spring before its log file exists; Elastic should still see that. */
+    /** Writes a failure to the run's log file when Spring stopped before its own logging started, so Elastic sees it. */
     private static void logStartFailure(Path logFile, CommandLine commandLine, String traceId, Exception failure) {
         if (Files.exists(logFile)) {
             return;
@@ -184,6 +200,7 @@ public class ReportEngineApplication {
         }
     }
 
+    /** Returns the message of a failure's deepest cause. */
     private static String rootMessage(Throwable failure) {
         Throwable root = failure;
         while (root.getCause() != null && root.getCause() != root) {

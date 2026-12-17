@@ -89,9 +89,9 @@ class CsvReportTest extends EngineFixture {
         assertNoReport();
     }
 
-    /** A line with a dataset's columns is written once per row, as a row is in an Excel template. */
     @Test
     void aLineWithColumnsRepeatsWithoutABlock() throws Exception {
+        // A line with a dataset's columns is written once per row, as a row is in an Excel template.
         write(TEMPLATE_FILE, "Company,Written premium\n{{dwp.COMPANY_CD}},{{dwp.WRITTEN_PREMIUM}}\nEnd\n");
         assertExit(SUCCESS, runAll7());
         assertEquals("Company,Written premium\r\n01,150000.50\r\n02,80000.00\r\nEnd\r\n", csv());
@@ -188,7 +188,7 @@ class CsvReportTest extends EngineFixture {
         assertOut(console, problem);
     }
 
-    /** The file, with RUN_TIMESTAMP in place of the time in the header line. */
+    /** Returns the written file, with RUN_TIMESTAMP in place of the time in the header line. */
     private String csv() throws IOException {
         return Files.readString(home.resolve(OUTPUT).resolve(CSV_FILE)).replaceFirst("^(﻿?H,[^\r\n]*),\\d{14}(?=\r?\n)", "$1,RUN_TIMESTAMP");
     }

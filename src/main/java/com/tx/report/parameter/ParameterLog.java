@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/** Parameter values as they appear in the log. Values marked as sensitive never do. */
+/** Writes parameter values for the log. Sensitive values are never written. */
 public final class ParameterLog {
 
     private static final int MAX_LIST = 20;
@@ -17,7 +17,13 @@ public final class ParameterLog {
     private ParameterLog() {
     }
 
-    /** What Control-M passed, before anything is converted or checked. */
+    /**
+     * Describes what Control-M passed, before anything is converted or checked.
+     *
+     * @param report the report
+     * @param inputs the input values by name
+     * @return the inputs on one line, with sensitive values hidden
+     */
     public static String inputs(ReportDefinition report, Map<String, String> inputs) {
         return inputs.isEmpty() ? "none" : inputs.entrySet().stream()
                 .map(input -> input.getKey() + " = " + report.parameter(input.getKey())
@@ -27,14 +33,27 @@ public final class ParameterLog {
                 .collect(Collectors.joining(", "));
     }
 
-    /** The values of {@code names} on one line. */
+    /**
+     * Describes some parameters' values on one line.
+     *
+     * @param report the report
+     * @param names  the parameters to describe
+     * @param values the parameter values by name
+     * @return the values, with sensitive ones hidden
+     */
     public static String values(ReportDefinition report, Collection<String> names, Map<String, Object> values) {
         return names.isEmpty() ? "no parameters" : names.stream()
                 .map(name -> name + " = " + text(report.parameter(name).orElseThrow(), values.get(name)))
                 .collect(Collectors.joining(", "));
     }
 
-    /** Every parameter with its value and source, one to a line. */
+    /**
+     * Describes every parameter with its value and source, one to a line.
+     *
+     * @param report the report
+     * @param values the parameter values by name
+     * @return the description, with sensitive values hidden
+     */
     public static String all(ReportDefinition report, Map<String, Object> values) {
         return report.allParameters().stream()
                 .map(parameter -> System.lineSeparator() + "  " + parameter.name() + " = "
@@ -43,6 +62,7 @@ public final class ParameterLog {
                 .collect(Collectors.joining());
     }
 
+    /** Returns a parameter's value for the log, or {@code (hidden)} when it is sensitive. */
     private static String text(Parameter parameter, Object value) {
         if (value == null) {
             return "(no value)";
@@ -50,6 +70,7 @@ public final class ParameterLog {
         return parameter.sensitive() ? "(hidden)" : text(value);
     }
 
+    /** Returns a value for the log, shortening long lists and text. */
     private static String text(Object value) {
         if (value instanceof List<?> list) {
             return list.stream().limit(MAX_LIST).map(ParameterLog::text).collect(Collectors.joining(", ", "[", ""))

@@ -114,10 +114,12 @@ class JsonRowsTest {
         assertEquals("item 2 of the answer is array, not an object", problem("[{}, []]", null));
     }
 
+    /** Reads the rows of a JSON answer. */
     private static List<Map<String, Object>> rows(String json, String path, List<String> dates) {
         return JsonRows.read(json.getBytes(StandardCharsets.UTF_8), path, dates);
     }
 
+    /** Returns a row's values for the names, asserting that each is in the row. */
     private static List<Object> values(Map<String, Object> row, List<String> names) {
         List<Object> values = new ArrayList<>();
         for (String name : names) {
@@ -127,16 +129,19 @@ class JsonRowsTest {
         return values;
     }
 
+    /** Returns a nested object. */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> map(Object value) {
         return (Map<String, Object>) value;
     }
 
+    /** Returns a nested list of objects. */
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> list(Object value) {
         return (List<Map<String, Object>>) value;
     }
 
+    /** Returns the message of reading an answer that is not valid. */
     private static String problem(String json, String path) {
         return assertThrows(IllegalArgumentException.class, () -> rows(json, path, List.of())).getMessage();
     }

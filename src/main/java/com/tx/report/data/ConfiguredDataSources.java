@@ -16,8 +16,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Data sources from this server's settings. Each is created the first time a report asks for it, with that report's
- * connection timeout; the configuration check asks for one with several timeouts.
+ * Creates the databases in this server's settings. Each is created the first time a report asks for it, with that
+ * report's connection timeout.
  */
 @Component
 class ConfiguredDataSources implements DataSourceProvider {
@@ -30,15 +30,22 @@ class ConfiguredDataSources implements DataSourceProvider {
     private static final long CONNECT_LATER = -1;
     private static final String SQL_SERVER_URL = "jdbc:sqlserver:";
     private static final String URL_SEPARATOR = ";";
-    /** The parts of an address the log may show besides the server: the database's name. */
+    /** The only part of an address besides the server that the log may show: the database's name. */
     private static final String DATABASE_PART = "database(name)?\\s*=.*";
 
     private final Map<String, EngineSettings.Database> databases;
     private final Map<Pool, HikariDataSource> open = new HashMap<>();
 
+    /**
+     * Identifies a pool.
+     *
+     * @param name              the logical name
+     * @param connectionTimeout the connection timeout it was created with
+     */
     private record Pool(String name, Duration connectionTimeout) {
     }
 
+    /** Creates the provider for the databases in the settings. */
     ConfiguredDataSources(EngineSettings settings) {
         this.databases = settings.datasources();
     }
@@ -60,7 +67,12 @@ class ConfiguredDataSources implements DataSourceProvider {
         return describeUrl(database.url()) + (database.hasLogin() ? ", user " + database.username() : "");
     }
 
-    /** Only the server and the database: any other part of an address could be a secret. */
+    /**
+     * Describes a JDBC address with only its server and database, because any other part could be a secret.
+     *
+     * @param url the JDBC address
+     * @return the description
+     */
     static String describeUrl(String url) {
         String[] parts = url.split(URL_SEPARATOR);
         return parts[0] + Arrays.stream(parts).skip(1).map(String::strip)
@@ -68,6 +80,15 @@ class ConfiguredDataSources implements DataSourceProvider {
                 .findFirst().map(part -> URL_SEPARATOR + part).orElse("");
     }
 
+    /**
+     * Creates the connection pool settings for a database.
+     *
+     * @param name              the logical name
+     * @param database          the database's settings
+     * @param connectionTimeout the longest wait for a connection
+     * @param reportId          the report, shown to the DBA as the application name
+     * @return the pool settings
+     */
     static HikariConfig config(String name, EngineSettings.Database database, Duration connectionTimeout, String reportId) {
         HikariConfig config = new HikariConfig();
         config.setPoolName(name);
@@ -89,11 +110,13 @@ class ConfiguredDataSources implements DataSourceProvider {
         return config;
     }
 
+    /** Tells whether a JDBC address is for SQL Server. */
     static boolean isSqlServer(String url) {
         return url.startsWith(SQL_SERVER_URL);
     }
 
     @PreDestroy
+    /** Closes every pool. */
     synchronized void close() {
         open.values().forEach(HikariDataSource::close);
     }

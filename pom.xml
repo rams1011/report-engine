@@ -21,6 +21,8 @@
         <java.version>17</java.version>
         <!-- Use the released 1.0.0 once it is published (build plan, M0). -->
         <template-engine.version>1.0.0-SNAPSHOT</template-engine.version>
+        <!-- The same Lombok as the template engine. -->
+        <lombok.version>1.18.46</lombok.version>
     </properties>
 
     <dependencies>
@@ -49,6 +51,12 @@
             <artifactId>template-engine</artifactId>
             <version>${template-engine.version}</version>
         </dependency>
+        <dependency>
+            <!-- Compile time only: @Slf4j creates the logger fields; not in the jar. -->
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -73,8 +81,34 @@
         <finalName>report-engine</finalName>
         <plugins>
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <compilerArgs>
+                        <!-- Fails the build on broken Javadoc: bad links, wrong @param names, invalid HTML. -->
+                        <arg>-Xdoclint:all,-missing</arg>
+                    </compilerArgs>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <!-- The jar takes provided dependencies too; Lombok is only needed while compiling. -->
+                    <excludes>
+                        <exclude>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                        </exclude>
+                    </excludes>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

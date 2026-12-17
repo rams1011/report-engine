@@ -5,20 +5,26 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The rows of a query, each by column label, with the query's columns in their order. The columns are known even
- * when there are no rows, so a CSV file without a template still gets its header.
+ * A query's rows by column label, with the column labels in the query's order. The labels are known even when there
+ * are no rows, so a CSV file without a template still gets its header.
  */
 public final class QueryRows extends AbstractList<Map<String, Object>> {
 
     private final List<String> columns;
     private final List<Map<String, Object>> rows;
 
+    /**
+     * Creates the rows of a query.
+     *
+     * @param columns the column labels in the query's order
+     * @param rows    each row's values by column label
+     */
     QueryRows(List<String> columns, List<Map<String, Object>> rows) {
         this.columns = List.copyOf(columns);
         this.rows = rows;
     }
 
-    /** The column labels in the query's order. */
+    /** Returns the column labels in the query's order. */
     public List<String> columns() {
         return columns;
     }

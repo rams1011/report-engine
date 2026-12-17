@@ -15,14 +15,17 @@ public final class TestSettings {
     private TestSettings() {
     }
 
+    /** Returns settings with a definitions folder. */
     public static EngineSettings settings(Path definitionsFolder) {
         return new EngineSettings(ENVIRONMENT, definitionsFolder, Map.of(), Map.of(), Map.of(), DATABASE, Map.of());
     }
 
+    /** Returns settings with values for environment parameters. */
     public static EngineSettings withParameters(Map<String, String> parameters) {
         return new EngineSettings(ENVIRONMENT, null, Map.of(), Map.of(), parameters, DATABASE, Map.of());
     }
 
+    /** Returns settings of an environment with destinations. */
     public static EngineSettings withDestinations(String environment, Map<String, EngineSettings.Destination> destinations) {
         return new EngineSettings(environment, null, Map.of(), destinations, Map.of(), DATABASE, Map.of());
     }

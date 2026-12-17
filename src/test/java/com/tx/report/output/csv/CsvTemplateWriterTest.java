@@ -29,10 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/**
- * How a run hands a CSV template to the template engine: the data, the definition's settings, and the exit codes of
- * what fails. The engine's own rules are tested with it.
- */
+/** Tests how a run hands a CSV template, its data and its settings to the template engine, and the exit codes. */
 class CsvTemplateWriterTest {
 
     private static final Csv LF = new Csv(Delimiter.COMMA, Encoding.UTF_8, false, LineEnding.LF, true);
@@ -54,9 +51,9 @@ class CsvTemplateWriterTest {
                 """, LF));
     }
 
-    /** As in a configuration check: no rows, and none for the one-row dataset. */
     @Test
     void withoutRowsOnlyTheFixedLinesAreWritten() throws Exception {
+        // As in a configuration check: no rows, and none for the one-row dataset.
         rows("dwp");
         rows("totals");
         assertEquals("Company\nTotal,\n", fill("Company\n{{#each dwp}}\n{{COMPANY_CD}}\n{{/each}}\nTotal,{{totals.WRITTEN_PREMIUM}}", LF));
@@ -112,11 +109,13 @@ class CsvTemplateWriterTest {
                 failure.getMessage());
     }
 
+    /** Sets a dataset's rows. */
     @SafeVarargs
     private void rows(String dataset, Map<String, Object>... rows) {
         datasets.put(dataset, Arrays.asList(rows));
     }
 
+    /** Returns a row from names and values in turn. */
     private static Map<String, Object> row(Object... namesAndValues) {
         Map<String, Object> row = new LinkedHashMap<>();
         for (int i = 0; i < namesAndValues.length; i += 2) {
@@ -125,10 +124,12 @@ class CsvTemplateWriterTest {
         return row;
     }
 
+    /** Fills a template and returns the file's text. */
     private String fill(String template, Csv csv) throws Exception {
         return new String(bytes(template, csv), csv.encoding().charset());
     }
 
+    /** Fills a template and returns the file's bytes. */
     private byte[] bytes(String template, Csv csv) throws Exception {
         List<Dataset> list = datasets.keySet().stream()
                 .map(name -> new Dataset(name, name + ".sql", null, name.equals("totals") ? Shape.ROW : Shape.ROWS)).toList();

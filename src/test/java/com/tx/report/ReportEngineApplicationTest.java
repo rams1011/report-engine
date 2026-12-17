@@ -180,6 +180,7 @@ class ReportEngineApplicationTest extends EngineFixture {
         assertStartFailureIsLogged();
     }
 
+    /** Asserts that the log file has the failure, with the report and trace IDs. */
     private void assertStartFailureIsLogged() throws IOException {
         List<JsonNode> lines = log();
         assertFalse(lines.isEmpty());

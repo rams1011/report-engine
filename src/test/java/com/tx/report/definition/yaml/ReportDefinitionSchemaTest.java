@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The schema is what IntelliJ checks while someone writes a definition. It must say the same as the engine. */
+/** Tests that the JSON schema IntelliJ checks definitions with agrees with the engine. */
 class ReportDefinitionSchemaTest {
 
     private static final Path SCHEMA = Path.of("schema/report-definition.schema.json");
@@ -97,9 +97,9 @@ class ReportDefinitionSchemaTest {
         assertDoesNotThrow(() -> engineCheck(DEFINITION));
     }
 
-    /** The files people open in IntelliJ: every demo report must be correct for the schema. */
     @Test
     void theSchemaAcceptsEveryDemoReport() throws Exception {
+        // The files people open in IntelliJ: every demo report must be correct for the schema.
         try (var files = Files.list(Path.of("demo/definitions/reports"))) {
             List<Path> reports = files.filter(file -> file.toString().endsWith(".yaml")).sorted().toList();
             assertFalse(reports.isEmpty(), "no demo reports");
@@ -138,9 +138,9 @@ class ReportDefinitionSchemaTest {
                 ReportDefinition.LineEnding.LF, false), csv);
     }
 
-    /** Only the engine knows that this one has two datasets, where a CSV file without a template takes one. */
     @Test
     void aCsvFileNeedsNoTemplate() {
+        // Only the engine knows that this one has two datasets, where a CSV file without a template takes one.
         String definition = CSV_DEFINITION.replace("  template: ../templates/quicksolver-all7-ytd.csv.tmpl\n", "");
         assertNotEquals(CSV_DEFINITION, definition);
         assertEquals(List.of(), schema.validate(definition, InputFormat.YAML));
@@ -285,19 +285,18 @@ class ReportDefinitionSchemaTest {
         assertKeys(YamlReportDefinitionStore.Destination.class, "/definitions/destination/properties");
     }
 
-    /**
-     * IntelliJ suggests keys and values from every if/then/else, oneOf and anyOf branch, whatever the data: under
-     * output it offered the report's own keys, and for a parameter's type only LocalDateTime. So each key is declared
-     * once, in its block's properties, and rules between keys are written only as 'not', which IntelliJ does not
-     * suggest from.
-     */
     @Test
     void everyRuleBetweenKeysIsANotThatIntelliJDoesNotSuggestFrom() {
+        // IntelliJ suggests keys and values from every if/then/else, oneOf and anyOf branch, whatever the data: under
+        // output it offered the report's own keys, and for a parameter's type only LocalDateTime. So each key is
+        // declared once, in its block's properties, and rules between keys are written only as 'not', which IntelliJ
+        // does not suggest from.
         List<String> problems = new ArrayList<>();
         intelliJSafe(json, "", false, problems);
         assertEquals(List.of(), problems);
     }
 
+    /** Collects the schema rules that IntelliJ would suggest wrong keys or values from, such as {@code if} or {@code oneOf}. */
     private static void intelliJSafe(JsonNode schema, String path, boolean insideNot, List<String> problems) {
         if (!schema.isObject()) {
             return;
@@ -361,7 +360,7 @@ class ReportDefinitionSchemaTest {
         }
     }
 
-    /** As in a run, with files that all exist. */
+    /** Reads and checks a definition as a run does, with files that all exist. */
     private ReportDefinition engineCheck(String definition) throws Exception {
         Files.createDirectories(folder.resolve("reports"));
         Files.writeString(folder.resolve("reports/QUICKSOLVER_ALL7_YTD.yaml"), definition);
@@ -371,6 +370,7 @@ class ReportDefinitionSchemaTest {
         return report;
     }
 
+    /** Asserts that the schema has the record's keys, each with help text. */
     private void assertKeys(Class<? extends Record> type, String path) {
         Set<String> keys = new TreeSet<>();
         Arrays.stream(type.getRecordComponents()).forEach(component -> {
@@ -386,10 +386,12 @@ class ReportDefinitionSchemaTest {
         }
     }
 
+    /** Asserts that the schema allows the same choices as the engine. */
     private <T> void assertChoices(T[] values, Function<T, String> label, String path) {
         assertEquals(new HashSet<>(Arrays.stream(values).map(label).toList()), strings(json.at(path + "/enum")), path);
     }
 
+    /** Returns the texts of a JSON array. */
     private static Set<String> strings(JsonNode array) {
         Set<String> strings = new HashSet<>();
         array.forEach(item -> strings.add(item.asString()));

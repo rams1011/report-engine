@@ -16,18 +16,21 @@ public final class ParameterValue {
     /** SQL Server allows about 2,100 values in one query; this leaves room for the other parameters. */
     static final int MAX_LIST = 2_000;
 
-    /** Between the values of a list: {@code MA,NH,VT}. */
+    /** Separates the values of a list, as in {@code MA,NH,VT}. */
     private static final String LIST_SEPARATOR = ",";
 
-    /** Instead of any message that could contain the value of a sensitive parameter. */
+    /** Replaces any message that could contain a sensitive parameter's value. */
     public static final String HIDDEN_PROBLEM = "its value is not valid (hidden because the parameter is sensitive)";
 
     private ParameterValue() {
     }
 
     /**
-     * The typed and checked value; a list for a parameter with {@code multiple}, written as {@code MA,NH,VT}.
+     * Converts a parameter's text to its type and checks it against the parameter's rules.
      *
+     * @param parameter the parameter
+     * @param text      the text, such as {@code MA,NH,VT} for a parameter with {@code multiple}
+     * @return the value, or a list of values for a parameter with {@code multiple}
      * @throws IllegalArgumentException saying what is wrong
      */
     public static Object parse(Parameter parameter, String text) {
@@ -47,13 +50,23 @@ public final class ParameterValue {
         return List.copyOf(values);
     }
 
-    /** Any value of the parameter's type, for checking a definition. It need not follow the parameter's rules. */
+    /**
+     * Returns any value of the parameter's type, for checking a definition. It need not follow the parameter's rules.
+     *
+     * @param parameter the parameter
+     * @return a sample value
+     */
     public static Object sample(Parameter parameter) {
         Object sample = parameter.type().sample();
         return parameter.multiple() ? List.of(sample) : sample;
     }
 
-    /** A sample of every parameter of the report, REPORT_ID too, by name. */
+    /**
+     * Returns a sample value for every parameter of the report, REPORT_ID too.
+     *
+     * @param report the report
+     * @return sample values by name
+     */
     public static Map<String, Object> samples(ReportDefinition report) {
         Map<String, Object> samples = new LinkedHashMap<>();
         report.allParameters().forEach(parameter -> samples.put(parameter.name(), sample(parameter)));
@@ -61,10 +74,11 @@ public final class ParameterValue {
     }
 
     /**
-     * The value of a {@code derived} parameter's expression, without checking the parameter's rules;
-     * {@code null} if a value it uses is missing.
+     * Calculates a {@code derived} parameter's expression, without checking the parameter's rules.
      *
-     * @param earlier the values of the parameters above it, by name
+     * @param parameter the derived parameter
+     * @param earlier   the values of the parameters above it, by name
+     * @return the value, or {@code null} when a value it uses is missing
      * @throws IllegalArgumentException if the expression is not valid or does not give the parameter's type
      */
     public static Object derive(Parameter parameter, Map<String, Object> earlier) {
@@ -75,7 +89,14 @@ public final class ParameterValue {
         return result;
     }
 
-    /** Returns {@code value} if it follows the parameter's rules. {@code null} always does. */
+    /**
+     * Checks a value against the parameter's minimum, maximum, allowed values and pattern.
+     *
+     * @param parameter the parameter
+     * @param value     the value; {@code null} always passes
+     * @return the value
+     * @throws IllegalArgumentException if the value breaks a rule
+     */
     static Object check(Parameter parameter, Object value) {
         if (value instanceof Number number) {
             BigDecimal exact = new BigDecimal(number.toString());
@@ -96,7 +117,7 @@ public final class ParameterValue {
         return value;
     }
 
-    /** 1.5 and 1.50 are the same number. */
+    /** Tells whether two values are equal, treating 1.5 and 1.50 as the same number. */
     private static boolean same(Object a, Object b) {
         return a instanceof BigDecimal x && b instanceof BigDecimal y ? x.compareTo(y) == 0 : Objects.equals(a, b);
     }

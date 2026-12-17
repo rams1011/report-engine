@@ -9,9 +9,8 @@ import com.tx.report.parameter.ParameterLog;
 import com.tx.report.run.ExitCode;
 import com.tx.report.run.ReportException;
 import com.tx.report.run.RunLog;
+import lombok.extern.slf4j.Slf4j;
 import microsoft.sql.DateTimeOffset;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.RecoverableDataAccessException;
@@ -35,16 +34,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** Runs a query and reads all its rows. Logs the SQL and its values first, so that a failed query is in the log too. */
+/** Runs queries and reads their rows. The SQL and its values are logged first, so a failed query is in the log too. */
+@Slf4j
 @Component
 public class DatasetReader {
-
-    private static final Logger log = LoggerFactory.getLogger(DatasetReader.class);
 
     private final DataSourceProvider dataSources;
     private final ReportConnections connections;
     private final ResourceStore resources;
 
+    /** Creates the reader with the databases, the run's connections and the SQL files. */
     DatasetReader(DataSourceProvider dataSources, ReportConnections connections, ResourceStore resources) {
         this.dataSources = dataSources;
         this.connections = connections;
@@ -52,7 +51,10 @@ public class DatasetReader {
     }
 
     /**
-     * @param what       for messages, such as {@code dataset dwp}
+     * A query to run.
+     *
+     * @param report     the report it belongs to
+     * @param what       what it is, for messages, such as {@code dataset dwp}
      * @param datasource logical name of the database
      * @param file       the SQL file, with {@code :NAME} for each parameter; values are bound, never put into the text
      * @param values     typed parameter values by name
@@ -61,9 +63,12 @@ public class DatasetReader {
     }
 
     /**
+     * Runs a query and reads its rows.
+     *
+     * @param query   the query
      * @param maxRows the most rows there may be; reading stops at the first one too many
      * @param tooMany the message for more rows than that
-     * @return the rows in the query's order, each by column label ({@link QueryRows}, which also has the columns)
+     * @return the rows in the query's order, each by column label, as {@link QueryRows}, which also has the columns
      */
     public List<Map<String, Object>> read(Query query, int maxRows, String tooMany) {
         long started = System.nanoTime();
@@ -77,8 +82,10 @@ public class DatasetReader {
     }
 
     /**
-     * Runs a query that gives one row. With one column, the column needs no name: {@code SELECT MAX(closed_on) FROM period}.
+     * Runs a query that gives one row. With one column, the column needs no name.
      *
+     * @param query the query, such as {@code SELECT MAX(closed_on) FROM period}
+     * @return the row
      * @throws IllegalArgumentException if it does not give exactly one row, or two columns have the same name
      */
     LookupQuery.Row readRow(Query query) {
@@ -88,6 +95,7 @@ public class DatasetReader {
         return row;
     }
 
+    /** Logs and runs a query with its values bound, and turns database failures into report failures. */
     private <T> T run(Query query, int maxRows, ResultSetExtractor<T> extractor) {
         ReportDefinition report = query.report();
         String sql = resources.readText(query.file());
@@ -110,7 +118,7 @@ public class DatasetReader {
         }
     }
 
-    /** What the database itself said, without what the layers above and below it add. */
+    /** Returns what the database itself said, without what the layers above and below it add. */
     private static String databaseMessage(DataAccessException failure) {
         String message = failure.getMessage();
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
@@ -121,6 +129,7 @@ public class DatasetReader {
         return message;
     }
 
+    /** Reads the one row of a lookup query; fails when there are none or several. */
     private static LookupQuery.Row readOnlyRow(ResultSet rows) throws SQLException {
         List<String> columns = labels(rows.getMetaData());
         if (columns.size() > 1) {
@@ -139,6 +148,7 @@ public class DatasetReader {
         return new LookupQuery.Row(columns, values);
     }
 
+    /** Reads every row by column label, failing at the first row past the limit. */
     private static List<Map<String, Object>> readRows(ResultSet rows, List<String> columns, int maxRows,
                                                       String tooMany) throws SQLException {
         List<Map<String, Object>> result = new ArrayList<>();
@@ -156,7 +166,7 @@ public class DatasetReader {
         return result;
     }
 
-    /** A template finds a column by its name, so every column needs one of its own. */
+    /** Returns the column labels, failing when one is missing or used twice, because templates find columns by name. */
     private static List<String> columns(ResultSetMetaData metaData, String what) throws SQLException {
         List<String> columns = labels(metaData);
         for (int i = 0; i < columns.size(); i++) {
@@ -171,7 +181,7 @@ public class DatasetReader {
         return columns;
     }
 
-    /** The name of each column, {@code null} for one without. */
+    /** Returns the label of each column, {@code null} for one without. */
     private static List<String> labels(ResultSetMetaData metaData) throws SQLException {
         List<String> labels = new ArrayList<>();
         for (int i = 1; i <= metaData.getColumnCount(); i++) {
@@ -180,13 +190,13 @@ public class DatasetReader {
         return labels;
     }
 
-    /** The first name used twice; templates and lookups ignore case, so {@code a} and {@code A} are the same. */
+    /** Returns the first label used twice, ignoring case as templates and lookups do. */
     private static Optional<String> duplicate(List<String> labels) {
         Set<String> seen = new HashSet<>();
         return labels.stream().filter(label -> label != null && !seen.add(label.toLowerCase(Locale.ROOT))).findFirst();
     }
 
-    /** The current row's values, in column order. */
+    /** Returns the current row's values in column order. */
     private static List<Object> values(ResultSet rows, int columns) throws SQLException {
         List<Object> values = new ArrayList<>();
         for (int i = 1; i <= columns; i++) {
@@ -195,7 +205,12 @@ public class DatasetReader {
         return values;
     }
 
-    /** SQL Server's own date-time-offset class as the standard Java one. */
+    /**
+     * Converts SQL Server's own date-time-offset class to the standard Java one.
+     *
+     * @param value a column value
+     * @return the value, with a SQL Server {@code DateTimeOffset} as an {@code OffsetDateTime}
+     */
     static Object plain(Object value) {
         return value instanceof DateTimeOffset offset ? offset.getOffsetDateTime() : value;
     }

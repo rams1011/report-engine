@@ -144,20 +144,27 @@ class ParameterResolverTest {
                 input("REPORT_YEAR", ParameterType.INTEGER)));
     }
 
+    /** Resolves a lookup parameter of a type whose query finds this value. */
     private static Object lookup(ParameterType type, Object found) {
         return resolve(Map.of(), found, parameter("YTD_START", type, ParameterSource.LOOKUP).query(LOOKUP_FILE).build()).get("YTD_START");
     }
 
+    /** Asserts that resolving fails with a message that contains the text. */
     private static void assertProblem(String expected, Executable action) {
         String message = assertThrows(ReportException.class, action).getMessage();
         assertTrue(message.contains(expected), expected + " not in " + message);
     }
 
+    /** Resolves parameters without lookups. */
     private static Map<String, Object> resolve(Map<String, String> inputs, Parameter... parameters) {
         return resolve(inputs, null, parameters);
     }
 
-    /** @param found what a lookup query finds; {@code null} if none may run */
+    /**
+     * Resolves parameters with a lookup that always finds the same value.
+     *
+     * @param found what a lookup query finds; {@code null} if none may run
+     */
     private static Map<String, Object> resolve(Map<String, String> inputs, Object found, Parameter... parameters) {
         EngineSettings settings = TestSettings.withParameters(Map.of("COMPANIES", "01,02", "REPORT_MONTH", "x"));
         LookupQuery lookups = (report, parameter, earlier) -> {

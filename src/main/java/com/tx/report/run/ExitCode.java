@@ -1,7 +1,8 @@
 package com.tx.report.run;
 
-/** What the process returns to Control-M. The same for every report. */
+/** The exit codes the process returns to Control-M, the same for every report. */
 public enum ExitCode {
+    /** The report was produced. */
     SUCCESS(0),
     /** A temporary problem such as a lost connection: running the job again may work. */
     TEMPORARY_FAILURE(1),
@@ -12,10 +13,12 @@ public enum ExitCode {
 
     private final int code;
 
+    /** Defines an exit code by its number. */
     ExitCode(int code) {
         this.code = code;
     }
 
+    /** Returns the number the process exits with. */
     public int code() {
         return code;
     }

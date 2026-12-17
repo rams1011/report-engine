@@ -11,12 +11,15 @@ import java.util.regex.Pattern;
 import static com.tx.report.Text.blankToNull;
 
 /**
- * The {@code --NAME=value} arguments from Control-M. The names in {@link #RESERVED} are for the engine; the
- * others are the report's input parameters.
+ * The {@code --NAME=value} arguments from Control-M. The names in {@link #RESERVED} are for the engine; the others
+ * are the report's input parameters.
  *
- * @param environment the environment this job is for, or {@code null} if it leaves that to the server
- * @param checkConfig check the definition of {@code reportId}, or of every report if it is {@code null},
- *                    instead of producing a report
+ * @param reportId        the report to run or check, or {@code null} to check every report
+ * @param controlMOrderId Control-M's order ID, for the log; may be {@code null}
+ * @param environment     the environment this job is for, or {@code null} to leave that to the server
+ * @param checkConfig     {@code true} to check definitions instead of producing a report
+ * @param inputs          the report's input values by name
+ * @param problems        what is wrong with the arguments
  */
 public record CommandLine(String reportId, String controlMOrderId, String environment, boolean checkConfig,
                           Map<String, String> inputs, List<String> problems) {
@@ -26,10 +29,10 @@ public record CommandLine(String reportId, String controlMOrderId, String enviro
     private static final String CHECK_CONFIG = "CHECK_CONFIG";
     private static final String REPORT_ENV = "REPORT_ENV";
 
-    /** Names a report can't use for its own parameters. */
+    /** Names a report cannot use for its own parameters. */
     public static final Set<String> RESERVED = Set.of(REPORT_ID, CONTROLM_ORDER_ID, CHECK_CONFIG, REPORT_ENV);
 
-    /** Also used in file names and on every log line, so nothing else is allowed. */
+    /** Report IDs are used in file names and on every log line, so only these characters are allowed. */
     private static final Pattern VALID_ID = Pattern.compile("[A-Za-z0-9_-]{1,100}");
 
     private static final String PREFIX = "--";
@@ -37,14 +40,23 @@ public record CommandLine(String reportId, String controlMOrderId, String enviro
     /** The shortest argument with a name: {@code --X=}. */
     private static final int FIRST_ASSIGN = PREFIX.length() + 1;
 
-    /** @throws ReportException with exit code 3, listing every problem */
+    /**
+     * Fails when the arguments have problems.
+     *
+     * @throws ReportException with exit code 3, listing every problem
+     */
     void requireValid() {
         if (!problems.isEmpty()) {
             throw ReportException.invalid("The command line has problems", problems);
         }
     }
 
-    /** Never throws: the run's log must be started before problems can be reported. */
+    /**
+     * Reads the arguments. It never throws, because the run's log must start before problems can be reported.
+     *
+     * @param args the command-line arguments
+     * @return the arguments, with any problems listed
+     */
     public static CommandLine parse(String... args) {
         Map<String, String> values = new LinkedHashMap<>();
         List<String> problems = new ArrayList<>();

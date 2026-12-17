@@ -28,33 +28,49 @@ enum DerivedFunction {
     private final String usage;
     private final Function<List<Object>, Object> body;
 
-    /** @param usage how it is written; its name and number of arguments are taken from this */
+    /**
+     * Defines a function.
+     *
+     * @param usage how it is written, from which its name and number of arguments are taken
+     * @param body  what it calculates from its arguments
+     */
     DerivedFunction(String usage, Function<List<Object>, Object> body) {
         this.usage = usage;
         this.body = body;
     }
 
+    /** Finds a function by the name used in expressions, such as {@code monthEnd}. */
     static Optional<DerivedFunction> find(String name) {
         return Arrays.stream(values()).filter(function -> function.label().equals(name)).findFirst();
     }
 
+    /** Returns the names of all functions, for messages. */
     static String names() {
         return String.join(", ", Arrays.stream(values()).map(DerivedFunction::label).toList());
     }
 
+    /** Returns the name used in expressions. */
     private String label() {
         return usage.substring(0, usage.indexOf('('));
     }
 
+    /** Returns how the function is written, such as {@code monthEnd(year, month)}. */
     String usage() {
         return usage;
     }
 
+    /** Returns the number of arguments. */
     int arguments() {
         return usage.split(",").length;
     }
 
-    /** @throws IllegalArgumentException if a value does not fit, such as month 13 */
+    /**
+     * Calculates the function's value.
+     *
+     * @param values the arguments
+     * @return the value
+     * @throws IllegalArgumentException if a value does not fit, such as month 13
+     */
     Object apply(List<Object> values) {
         try {
             return body.apply(values);
@@ -63,6 +79,7 @@ enum DerivedFunction {
         }
     }
 
+    /** Returns the first month of the quarter given by a year and a quarter argument. */
     private static YearMonth firstMonthOfQuarter(List<Object> values) {
         int quarter = integer(values, 1);
         if (quarter < 1 || quarter > QUARTERS) {
@@ -71,10 +88,12 @@ enum DerivedFunction {
         return YearMonth.of(integer(values, 0), (quarter - 1) * MONTHS_PER_QUARTER + 1);
     }
 
+    /** Returns the last month of the quarter given by a year and a quarter argument. */
     private static YearMonth lastMonthOfQuarter(List<Object> values) {
         return firstMonthOfQuarter(values).plusMonths(MONTHS_PER_QUARTER - 1);
     }
 
+    /** Returns an argument that must be an Integer. */
     private static int integer(List<Object> values, int index) {
         if (values.get(index) instanceof Integer number) {
             return number;
@@ -82,6 +101,7 @@ enum DerivedFunction {
         throw new IllegalArgumentException("'" + values.get(index) + "' must be an Integer");
     }
 
+    /** Joins a list's values with a separator. */
     private static String join(List<Object> values) {
         if (values.get(0) instanceof List<?> list && values.get(1) instanceof String separator) {
             return String.join(separator, list.stream().map(String::valueOf).toList());
@@ -89,6 +109,7 @@ enum DerivedFunction {
         throw new IllegalArgumentException("needs a parameter with several values and a separator in quotes");
     }
 
+    /** Formats a date with a pattern. */
     private static String format(List<Object> values) {
         if (values.get(0) instanceof TemporalAccessor date && values.get(1) instanceof String pattern) {
             return DateTimeFormatter.ofPattern(pattern).format(date);

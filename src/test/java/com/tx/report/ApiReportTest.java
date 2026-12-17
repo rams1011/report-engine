@@ -26,10 +26,7 @@ import static com.tx.report.run.ExitCode.TEMPORARY_FAILURE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-/**
- * The All7 YTD report as a CSV file with its premiums and totals from a web API, called on a server of the test's
- * own. The answers hold the same fields as the queries' columns.
- */
+/** Tests the All7 YTD report as a CSV file whose rows come from a web API on a local test server. */
 class ApiReportTest extends EngineFixture {
 
     private static final String USER = "reports";
@@ -76,6 +73,12 @@ class ApiReportTest extends EngineFixture {
     private final List<String> calls = new CopyOnWriteArrayList<>();
     private final List<String> logins = new CopyOnWriteArrayList<>();
 
+    /**
+     * One answer of the test server.
+     *
+     * @param status the HTTP status
+     * @param body   the JSON body
+     */
     private record Answer(int status, String body) {
     }
 
@@ -179,9 +182,9 @@ class ApiReportTest extends EngineFixture {
         assertNoReport();
     }
 
-    /** A null value, or a field that other rows have (APIs often leave out a null field), is blank. */
     @Test
     void nullAndLeftOutFieldsAreBlank() throws Exception {
+        // A null value, or a field that other rows have (APIs often leave out a null field), is blank.
         write(TEMPLATE_FILE, """
                 {{#each dwp}}
                 {{COMPANY_CD}},{{WRITTEN_PREMIUM:0.00}},{{PREMIUM_MONTH:yyyyMMdd}},{{surcharge.SURCHARGE_TEXT}}
@@ -333,7 +336,7 @@ class ApiReportTest extends EngineFixture {
         assertConsole(console, "report.apis.POLICY_API.password uses the variable " + PASSWORD_VARIABLE + ", which is not set");
     }
 
-    /** The test's own answers, in turn, in place of the fixture's. */
+    /** Makes the server give this answer, in turn, in place of the fixture's answers. */
     private void answer(int status, String body) {
         synchronized (answers) {
             if (!ownAnswers) {
@@ -344,12 +347,13 @@ class ApiReportTest extends EngineFixture {
         }
     }
 
-    /** The file, with RUN_TIMESTAMP in place of the time in the header line. */
+    /** Returns the written file, with RUN_TIMESTAMP in place of the time in the header line. */
     private String output() throws IOException {
         return Files.readString(home.resolve(OUTPUT).resolve(CSV_FILE)).replaceFirst("^(H,[^\r\n]*),\\d{14}(?=\r?\n)",
                 "$1,RUN_TIMESTAMP");
     }
 
+    /** Asserts that neither the password nor the login header is on the console or in the log. */
     private void assertPasswordIsNotShown(CapturedOutput console) throws IOException {
         assertFalse(console.getAll().contains(PASSWORD), "the password must not be printed");
         assertFalse(log().toString().contains(PASSWORD), "the password must not be logged");

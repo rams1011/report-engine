@@ -15,35 +15,46 @@ import java.util.List;
  */
 public record DatabaseSettings(Duration connectionTimeout, Duration queryTimeout, Duration checkTimeout, Boolean snapshot) {
 
-    /** A report that changes nothing. */
+    /** Settings that change nothing, for a report without a {@code database:} block. */
     public static final DatabaseSettings NONE = new DatabaseSettings(null, null, null, null);
 
-    /** The shortest timeout: a database counts in whole seconds, and 0 would mean no limit at all. */
+    /** The shortest timeout: databases count whole seconds, and 0 would mean no limit. */
     public static final Duration MIN_TIMEOUT = Duration.ofSeconds(1);
 
-    /** These settings, with each one that {@code report} sets in place of this one. */
+    /**
+     * Combines these settings with a report's own.
+     *
+     * @param report the report's settings
+     * @return these settings, with each one the report sets in its place
+     */
     public DatabaseSettings overriddenBy(DatabaseSettings report) {
         return new DatabaseSettings(
                 first(report.connectionTimeout, connectionTimeout), first(report.queryTimeout, queryTimeout),
                 first(report.checkTimeout, checkTimeout), first(report.snapshot, snapshot));
     }
 
+    /** Tells whether the report's queries share a snapshot of the data. */
     public boolean isSnapshot() {
         return Boolean.TRUE.equals(snapshot);
     }
 
+    /** Returns the query timeout in whole seconds. */
     public int queryTimeoutSeconds() {
         return seconds(queryTimeout);
     }
 
+    /** Returns the configuration check's timeout in whole seconds. */
     public int checkTimeoutSeconds() {
         return seconds(checkTimeout);
     }
 
     /**
-     * The timeouts that are missing or shorter than {@link #MIN_TIMEOUT}.
+     * Finds the timeouts that are missing or shorter than {@link #MIN_TIMEOUT}.
      *
-     * @param names how the settings are written where they come from: connection, query, check
+     * @param connectionName how the connection timeout is written where it comes from
+     * @param queryName      how the query timeout is written where it comes from
+     * @param checkName      how the check timeout is written where it comes from
+     * @return the names of the timeouts that are too short
      */
     public List<String> tooShort(String connectionName, String queryName, String checkName) {
         List<String> names = new ArrayList<>();
@@ -59,14 +70,17 @@ public record DatabaseSettings(Duration connectionTimeout, Duration queryTimeout
         return names;
     }
 
+    /** Tells whether a timeout is missing or shorter than {@link #MIN_TIMEOUT}. */
     private static boolean tooShort(Duration timeout) {
         return timeout == null || timeout.compareTo(MIN_TIMEOUT) < 0;
     }
 
+    /** Returns a timeout in whole seconds. */
     private static int seconds(Duration timeout) {
         return Math.toIntExact(timeout.toSeconds());
     }
 
+    /** Returns the report's own setting, or the fallback when the report does not set it. */
     private static <T> T first(T own, T fallback) {
         return own == null ? fallback : own;
     }

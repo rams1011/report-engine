@@ -20,15 +20,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Fills a CSV template with the template engine. A name in the template that is not in the data is an error, never
- * an empty field. Without a template, the report's one dataset is written as it is: a header with the query's
- * columns, then a line per row.
+ * Writes a CSV report. With a template, the template is filled and a name that is not in the data is an error. Without
+ * one, the report's one dataset is written as a header with the query's columns and a line per row.
  */
 @Component
 class CsvTemplateWriter implements ReportWriter {
 
     private final ResourceStore resources;
 
+    /** Creates the writer with the store that holds the templates. */
     CsvTemplateWriter(ResourceStore resources) {
         this.resources = resources;
     }
@@ -58,7 +58,7 @@ class CsvTemplateWriter implements ReportWriter {
         }
     }
 
-    /** The one dataset as it is; the definition check makes sure there is exactly one, from a query. */
+    /** Writes the report's one dataset as it is; the definition check makes sure there is exactly one, from a query. */
     private static void writeRows(ReportDefinition report, Map<String, List<Map<String, Object>>> datasets,
                                   OutputStream file) {
         ReportDefinition.Dataset dataset = report.datasets().get(0);
@@ -77,6 +77,7 @@ class CsvTemplateWriter implements ReportWriter {
         }
     }
 
+    /** Returns the template engine's settings for the report's CSV settings, in strict mode. */
     private static CsvTemplateOptions options(ReportDefinition.Output output) {
         ReportDefinition.Csv csv = output.csvOrDefault();
         ReportDefinition.TextFormats formats = output.textFormats();

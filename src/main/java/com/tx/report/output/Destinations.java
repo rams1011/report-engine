@@ -13,11 +13,19 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Map;
 
-/** The folders finished reports are written to. A file gets its final name only when it is complete. */
+/** Writes finished reports to their destination folders. A file gets its final name only when it is complete. */
 @Component
 public class Destinations {
 
+    /** Writes a report file's content. */
     public interface Content {
+
+        /**
+         * Writes the content.
+         *
+         * @param file stream of the file being written
+         * @throws IOException if the content cannot be written
+         */
         void writeTo(OutputStream file) throws IOException;
     }
 
@@ -28,15 +36,19 @@ public class Destinations {
 
     private final Map<String, EngineSettings.Destination> destinations;
 
+    /** Creates the destinations in the settings. */
     Destinations(EngineSettings settings) {
         this.destinations = settings.destinations();
     }
 
     /**
-     * The folder for one run of a report.
+     * Returns the folder for one run of a report.
      *
+     * @param destination the report's destination and folder pattern
+     * @param values      the parameter values by name
+     * @return the folder
      * @throws ReportException          with exit code 3 if this environment has no such destination
-     * @throws IllegalArgumentException if a value can't be used in the path
+     * @throws IllegalArgumentException if a value cannot be used in the path
      */
     public Path folder(ReportDefinition.Destination destination, Map<String, Object> values) {
         Path root = root(destination.target());
@@ -51,16 +63,27 @@ public class Destinations {
         return folder;
     }
 
-    /** @throws ReportException with exit code 3 if this environment has no such destination */
+    /**
+     * Checks that this environment has a destination.
+     *
+     * @param target the destination's logical name
+     * @throws ReportException with exit code 3 if this environment has no such destination
+     */
     public void require(String target) {
         root(target);
     }
 
+    /** Returns a destination's folder. */
     private Path root(String target) {
         return EngineSettings.named(destinations, target, "This environment has no destination " + target).path();
     }
 
-    /** @throws ReportException with exit code 3 if files can't be created in the destination */
+    /**
+     * Checks that files can be created in a destination.
+     *
+     * @param target the destination's logical name
+     * @throws ReportException with exit code 3 if files cannot be created there
+     */
     public void checkWritable(String target) {
         Path folder = root(target);
         try {
@@ -71,6 +94,15 @@ public class Destinations {
         }
     }
 
+    /**
+     * Writes a report file through a {@code .part} file, which is renamed once complete.
+     *
+     * @param folder   the folder to write to
+     * @param fileName the file's final name
+     * @param content  writes the file's content
+     * @return the written file
+     * @throws ReportException with exit code 1 if the file cannot be written
+     */
     public Path write(Path folder, String fileName, Content content) {
         Path target = folder.resolve(fileName);
         Path temporary = null;
@@ -88,6 +120,7 @@ public class Destinations {
         }
     }
 
+    /** Deletes a {@code .part} file left by a failed write. */
     private static void deleteIfLeft(Path temporary) {
         try {
             if (temporary != null) {

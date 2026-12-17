@@ -19,8 +19,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * A file held open for a moment no longer fails the test that wrote it. It is opened as logback opens its log file
- * and as some virus scanners open what they check: without letting others delete it (java.io, not java.nio).
+ * Tests that a file held open for a moment by another program no longer fails the test that wrote it. The file is
+ * opened with java.io, as logback and virus scanners do, which keeps others from deleting it.
  */
 @EnabledOnOs(value = OS.WINDOWS, disabledReason = "only Windows keeps a folder whose file another program has open")
 class RetryingTempDirDeletionTest {
@@ -55,6 +55,7 @@ class RetryingTempDirDeletionTest {
         assertTrue(TempDirDeletionStrategy.Standard.INSTANCE.delete(folder, element, context).isSuccessful());
     }
 
+    /** Creates a temp folder with a log file in it. */
     private static Path folderWithLog() throws Exception {
         Path folder = Files.createTempDirectory("retrying-deletion");
         Files.createDirectories(folder.resolve("logs"));
@@ -62,6 +63,7 @@ class RetryingTempDirDeletionTest {
         return folder;
     }
 
+    /** Waits, keeping the interrupt. */
     private static void sleep(long millis) {
         try {
             Thread.sleep(millis);
@@ -70,6 +72,7 @@ class RetryingTempDirDeletionTest {
         }
     }
 
+    /** Closes a stream, ignoring failures. */
     private static void close(InputStream stream) {
         try {
             stream.close();

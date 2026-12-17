@@ -19,40 +19,50 @@ public enum ParameterType {
     LOCAL_DATE(LocalDate.class, "a date such as 2026-10-31 or 20261031", ParameterType::parseDate),
     LOCAL_DATE_TIME(LocalDateTime.class, "a date and time such as 2026-10-31T14:30:00", LocalDateTime::parse);
 
-    /** The sample date: the first of a month and of a year, which every function accepts. */
+    /** The sample date: the first day of a month and a year, which every function accepts. */
     private static final LocalDate SAMPLE_DATE = LocalDate.of(2026, 1, 1);
     private static final String SAMPLE_TEXT = "-";
-    /** 2026-10-31 has it, 20261031 doesn't. */
+    /** Tells ISO dates such as 2026-10-31 from basic ones such as 20261031. */
     private static final String DATE_SEPARATOR = "-";
 
     private final Class<?> javaType;
     private final String description;
     private final Function<String, Object> parser;
 
+    /**
+     * Defines a type.
+     *
+     * @param javaType    the Java class of its values
+     * @param description what a value looks like, for messages
+     * @param parser      converts text to a value
+     */
     ParameterType(Class<?> javaType, String description, Function<String, Object> parser) {
         this.javaType = javaType;
         this.description = description;
         this.parser = parser;
     }
 
-    /** As written in a definition: the Java class name. */
+    /** Returns the type as written in a definition: the Java class name, such as {@code LocalDate}. */
     public String label() {
         return javaType.getSimpleName();
     }
 
+    /** Tells whether the type is a number. */
     public boolean isNumber() {
         return Number.class.isAssignableFrom(javaType);
     }
 
+    /** Tells whether the type is a date or a date-time. */
     public boolean isDate() {
         return this == LOCAL_DATE || this == LOCAL_DATE_TIME;
     }
 
+    /** Tells whether a value has this type. */
     public boolean accepts(Object value) {
         return javaType.isInstance(value);
     }
 
-    /** Any value of this type that works in every {@link DerivedFunction}, for checking a definition. */
+    /** Returns a value of this type that works in every derived function, for checking a definition. */
     public Object sample() {
         return switch (this) {
             case STRING -> SAMPLE_TEXT;
@@ -66,9 +76,11 @@ public enum ParameterType {
     }
 
     /**
-     * A value from a database as this type. Never changes it: 12.5 is not an Integer, and a date with a time
-     * other than midnight is not a LocalDate.
+     * Converts a value from a database to this type without changing it: 12.5 is not an Integer, and a date with a
+     * time other than midnight is not a LocalDate.
      *
+     * @param value the database value
+     * @return the value as this type
      * @throws IllegalArgumentException if it does not fit
      */
     Object convert(Object value) {
@@ -102,7 +114,13 @@ public enum ParameterType {
         throw new IllegalArgumentException("'" + plain + "' is not " + description);
     }
 
-    /** @throws IllegalArgumentException with a message that says what is expected */
+    /**
+     * Converts text to this type.
+     *
+     * @param text the text
+     * @return the value
+     * @throws IllegalArgumentException with a message that says what is expected
+     */
     public Object parse(String text) {
         try {
             return parser.apply(text);
@@ -111,6 +129,7 @@ public enum ParameterType {
         }
     }
 
+    /** Reads {@code true} or {@code false}, ignoring case. */
     private static Boolean parseBoolean(String text) {
         if (text.equalsIgnoreCase(Boolean.TRUE.toString()) || text.equalsIgnoreCase(Boolean.FALSE.toString())) {
             return Boolean.valueOf(text);
@@ -118,6 +137,7 @@ public enum ParameterType {
         throw new IllegalArgumentException(text);
     }
 
+    /** Reads a date such as 2026-10-31 or 20261031. */
     private static LocalDate parseDate(String text) {
         return LocalDate.parse(text, text.contains(DATE_SEPARATOR) ? DateTimeFormatter.ISO_LOCAL_DATE : DateTimeFormatter.BASIC_ISO_DATE);
     }

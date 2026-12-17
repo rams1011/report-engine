@@ -109,11 +109,13 @@ class DatabaseLoginTest extends EngineFixture {
         assertFalse(printed.contains(PASSWORD), printed);
     }
 
+    /** Returns settings with only this database. */
     private static EngineSettings settingsWith(EngineSettings.Database database) {
         return new EngineSettings(TestSettings.ENVIRONMENT, null, Map.of(POLICY_DB, database), Map.of(), Map.of(),
                 TestSettings.DATABASE, Map.of());
     }
 
+    /** Asserts that the password is neither on the console nor in the log. */
     private void assertPasswordIsNotShown(CapturedOutput console) throws IOException {
         assertFalse(console.getAll().contains(PASSWORD), "the password must not be printed");
         assertFalse(log().toString().contains(PASSWORD), "the password must not be logged");

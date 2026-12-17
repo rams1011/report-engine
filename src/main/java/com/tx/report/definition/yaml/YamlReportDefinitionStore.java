@@ -36,25 +36,20 @@ import java.util.TreeMap;
 import java.util.function.Function;
 
 /**
- * Reads {@code <REPORT_ID>.yaml} from any folder below the definitions folder, at any depth; hidden folders are skipped.
- * A report names its SQL and template relative to its own file: {@code all7-dwp.sql} is next to it and
- * {@code ../sql/all7-dwp.sql} is in a folder beside its own.
- * <p>
- * The folder directly below the definitions folder that holds a report is its vertical, such as {@code finance} for
- * {@code finance/quicksolver/QSALL7.yaml}, and the report's files must stay inside it. A report directly in the
- * definitions folder, or below {@code reports}, {@code sql} or {@code templates} there, is shared and can use any file
- * of the definitions folder. A report ID must be unique across all of them, because Control-M passes only the ID.
- * <p>
- * This is the only class that knows YAML: it turns the file into a {@link ReportDefinition} and leaves checking its
- * meaning to the engine.
+ * Reads report definitions from {@code <REPORT_ID>.yaml} files at any depth below the definitions folder, skipping
+ * hidden folders. A report names its SQL and template relative to its own file, and they must stay in its vertical:
+ * the folder directly below the definitions folder, such as {@code finance}. A report outside any vertical is shared
+ * and can use any file. A report ID must be unique, because Control-M passes only the ID.
  */
 @Component
 @ConditionalOnProperty(name = "report.definition-store", havingValue = "yaml", matchIfMissing = true)
 class YamlReportDefinitionStore implements ReportDefinitionStore {
 
     private static final String EXTENSION = ".yaml";
+    /** The only {@code formatVersion} this engine reads. */
     private static final int FORMAT_VERSION = 1;
 
+    /** Fails on unknown and duplicate keys, so a misspelt key is reported. */
     private static final YAMLMapper YAML = YAMLMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -66,12 +61,18 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
     private final Path folder;
     private final DatabaseSettings database;
 
+    /** Creates the store for the settings' definitions folder. */
     YamlReportDefinitionStore(EngineSettings settings) {
         this.folder = settings.requiredDefinitionsFolder();
         this.database = settings.database();
     }
 
-    /** @param vertical {@code ""} for a shared report, else the vertical's folder name */
+    /**
+     * A report file that was found.
+     *
+     * @param file     the file
+     * @param vertical {@code ""} for a shared report, else the vertical's folder name
+     */
     private record Found(Path file, String vertical) {
     }
 
@@ -108,7 +109,7 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
         return List.copyOf(find().keySet());
     }
 
-    /** Every report file by ID, at any depth below the definitions folder. */
+    /** Finds every report file by ID, at any depth below the definitions folder. */
     private Map<String, List<Found>> find() {
         if (!Files.isDirectory(folder)) {
             throw ReportException.invalid("The definitions folder " + folder + " does not exist");
@@ -137,11 +138,12 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
         return found;
     }
 
+    /** Tells whether a file or folder is hidden: its name starts with a dot. */
     private static boolean hidden(Path path) {
         return path.getFileName().toString().startsWith(".");
     }
 
-    /** The folder directly below the definitions folder, unless the report is shared. */
+    /** Returns the report's vertical: the folder directly below the definitions folder, or {@code ""} when shared. */
     private String vertical(Path file) {
         Path relative = folder.relativize(file);
         if (relative.getNameCount() == 1) {
@@ -151,21 +153,22 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
         return NOT_VERTICALS.contains(top.toLowerCase(Locale.ROOT)) ? "" : top;
     }
 
-    /** Turns one report file into a definition. */
+    /** Turns one report file into a definition and collects its problems. */
     private final class Reader {
 
         private final Path file;
         private final String vertical;
         private final List<String> problems = new ArrayList<>();
 
+        /** Creates a reader for one report file. */
         Reader(Path file, String vertical) {
             this.file = file;
             this.vertical = vertical;
         }
 
         /**
-         * A file of the report, written relative to the report's file, as a name relative to the definitions folder,
-         * which the resource store reads. It must stay in the vertical's folder, or for a shared report in the
+         * Turns a file name relative to the report's file into one relative to the definitions folder, which the
+         * resource store reads. The file must stay in the vertical's folder, or for a shared report in the
          * definitions folder.
          */
         private String resource(String name, String what) {
@@ -191,6 +194,13 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
             return folder.relativize(resolved).toString().replace('\\', '/');
         }
 
+        /**
+         * Turns the file's content into a definition.
+         *
+         * @param report the file's content
+         * @return the definition
+         * @throws ReportException with exit code 3, listing every problem
+         */
         ReportDefinition toDefinition(Report report) {
             List<ReportDefinition.Parameter> parameters = new ArrayList<>();
             if (report.parameters != null) {
@@ -239,7 +249,7 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
                             : new ReportDefinition.Destination(report.destination.target, report.destination.path));
         }
 
-        /** The CSV settings with the defaults filled in; {@code null} if there are none. */
+        /** Returns the CSV settings with the defaults filled in; {@code null} when there are none. */
         private ReportDefinition.Csv csv(Csv csv) {
             if (csv == null) {
                 return null;
@@ -257,6 +267,7 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
         }
     }
 
+    /** Returns the text formats with the defaults filled in. */
     private static ReportDefinition.TextFormats textFormats(TextFormats formats) {
         ReportDefinition.TextFormats standard = ReportDefinition.TextFormats.DEFAULT;
         return formats == null ? standard : new ReportDefinition.TextFormats(
@@ -265,6 +276,7 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
                 formats.time == null ? standard.time() : formats.time);
     }
 
+    /** Finds the option whose label is the text; adds a problem and returns {@code null} when none is. */
     private static <T> T choose(T[] options, Function<T, String> label, String text, String what, List<String> problems) {
         for (T option : options) {
             if (label.apply(option).equals(text)) {
@@ -278,44 +290,53 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
 
     // The shape of the file: the names here are the keys people write.
 
+    /** A report file. */
     record Report(Integer formatVersion, String reportId, String owner, Database database,
                   List<Parameter> parameters, LinkedHashMap<String, Dataset> datasets, Output output,
                   Destination destination) {
     }
 
-    /** The report's database, and its settings: each one left out keeps the environment's setting. */
+    /** The {@code database:} block; each setting left out keeps the environment's setting. */
     record Database(String datasource, Integer connectionTimeoutSeconds, Integer queryTimeoutSeconds, Integer checkTimeoutSeconds,
                     Boolean snapshot) {
 
+        /** Returns the settings the block sets. */
         DatabaseSettings settings() {
             return new DatabaseSettings(seconds(connectionTimeoutSeconds), seconds(queryTimeoutSeconds),
                     seconds(checkTimeoutSeconds), snapshot);
         }
 
+        /** Returns seconds as a duration; {@code null} stays {@code null}. */
         private static Duration seconds(Integer seconds) {
             return seconds == null ? null : Duration.ofSeconds(seconds);
         }
     }
 
+    /** An entry of the {@code parameters:} list. */
     record Parameter(String name, String type, String source, Boolean multiple, Boolean sensitive, BigDecimal min, BigDecimal max,
                      List<String> allowed, String pattern, Boolean required,
                      @JsonProperty("default") String defaultValue, String value, Boolean overridable,
                      String expression, String query, String datasource) {
     }
 
+    /** An entry of the {@code datasets:} map. */
     record Dataset(String query, String datasource, String shape, String api, String path, String rows, List<String> dates) {
     }
 
+    /** The {@code output:} block. */
     record Output(String type, String template, String fileName, Integer maxRows, String whenEmpty,
                   TextFormats textFormats, Csv csv) {
     }
 
+    /** The {@code output.csv:} block. */
     record Csv(String delimiter, String encoding, Boolean bom, String lineEnding, Boolean protectFormulas) {
     }
 
+    /** The {@code destination:} block. */
     record Destination(String target, String path) {
     }
 
+    /** The {@code output.textFormats:} block. */
     record TextFormats(String date, String dateTime, String time) {
     }
 }

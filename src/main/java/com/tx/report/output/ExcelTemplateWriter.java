@@ -17,14 +17,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Fills an Excel template: {@code {{PARAMETER}}} and {@code {{dataset.COLUMN}}}. A name in the template
- * that is not in the data is an error, never a blank cell.
+ * Writes an Excel report by filling its template with {@code {{PARAMETER}}} and {@code {{dataset.COLUMN}}} values.
+ * A name in the template that is not in the data is an error, never a blank cell.
  */
 @Component
 class ExcelTemplateWriter implements ReportWriter {
 
     private final ResourceStore resources;
 
+    /** Creates the writer with the store that holds the templates. */
     ExcelTemplateWriter(ResourceStore resources) {
         this.resources = resources;
     }

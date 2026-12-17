@@ -949,6 +949,7 @@ A run's log shows:
 - each query before it runs: SQL file, database, values and SQL text, so a failed query is logged too. For QSALL7, that's `all7-dwp.sql` on `POLICY_DB` and `all7-surcharge.sql` on `SURCHARGE_DB`
 - row counts, columns and times
 - the template, destination and file
+- the template engine's summary, such as `Excel template rendered: 1 sheet, 17 rows in 2021 ms` or `CSV table written: 12 columns, 50 rows in 25 ms (UTF-8 with BOM)` (logger `com.tx.template`, level `info` in `application.yaml`; set it to `debug` for each sheet's blocks and row counts)
 
 Report data isn't logged, and `sensitive` values are hidden. Only the JSON file has stack traces.
 
@@ -1079,5 +1080,7 @@ For any failed run, find its `trace.id` in the console or Control-M output, and 
 | `ApiDatasetReader` | a `GET` with HTTP Basic, JSON rows (`JsonRows`), the path filled by `ApiPath` | `api` in a dataset |
 
 `DatabaseStores` in the tests shows both stores working from database tables.
+
+**Code:** classes log with Lombok's `@Slf4j` (`lombok.config` names the field `log`); Lombok runs only while compiling and isn't in `engine.jar`. `ReportEngineApplication` is the exception: it gets its logger inside `run`, because a static logger would start Logback before `main` has set the properties its log file needs. The compiler checks Javadoc (`-Xdoclint:all,-missing`), so a broken `{@link}` or a wrong `@param` name fails the build. Javadoc says in a sentence what a class or method does; `//` comments say why.
 
 **The template engine** (`com.tx.template:template-engine`) knows templates and data; this project knows reports. A writer builds the data (`ReportWriter.templateData`), maps the definition's settings to the engine's options, and maps the engine's errors to exit codes: `TemplateSyntaxException` gives 3, any other `TemplateException` gives 2. `CsvTemplateNames` checks a CSV template's names against the definition before any query runs. A query's rows come as `QueryRows`, which also has the query's columns, so a CSV file without a template has its header even without rows.

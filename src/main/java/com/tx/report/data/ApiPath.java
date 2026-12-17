@@ -21,29 +21,38 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * The path of an API call, added to the API's address: {@code /v1/policies?year={REPORT_YEAR}&month={REPORT_MONTH:00}}.
- * Values are URL-encoded, so a value can't change the path's form. A date is written as {@code 2026-10-31} and a date
- * and time as {@code 2026-10-31T14:30:00} unless the placeholder has a format; several values are joined with commas.
+ * The path of an API call, added to the API's address, such as {@code /v1/policies?year={REPORT_YEAR}}. Values are
+ * URL-encoded, so a value cannot change the path's form; several values are joined with commas.
  */
 public final class ApiPath {
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([^{}:]*)(?::([^{}]*))?}");
-    /** What may not be in the path's own text: another address, a fragment, spaces, or a stray brace. */
+    /** What the path's own text may not contain: another address, a fragment, spaces or a stray brace. */
     private static final Pattern FORBIDDEN = Pattern.compile("://|[#{}\\s\\\\]|\\p{Cntrl}");
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
     private static final String HIDDEN = "*****";
 
     private final String path;
 
+    /**
+     * Creates an API path.
+     *
+     * @param path the path with placeholders
+     */
     public ApiPath(String path) {
         this.path = path;
     }
 
-    /** The path with its values, and as it may be logged: with the values of sensitive parameters hidden. */
+    /**
+     * A filled path.
+     *
+     * @param path   the path with its values
+     * @param logged the path as it may be logged, with sensitive values hidden
+     */
     public record Filled(String path, String logged) {
     }
 
-    /** The parameters the path uses, in their order. */
+    /** Returns the parameters the path uses, in order. */
     public List<String> names() {
         List<String> names = new ArrayList<>();
         Matcher matcher = PLACEHOLDER.matcher(path);
@@ -55,7 +64,12 @@ public final class ApiPath {
         return names;
     }
 
-    /** What is wrong with the path, given the report's parameters. */
+    /**
+     * Checks the path against the report's parameters.
+     *
+     * @param parameters the report's parameters by name
+     * @return each problem with the path; empty when there are none
+     */
     public List<String> problems(Map<String, Parameter> parameters) {
         List<String> problems = new ArrayList<>();
         if (!path.startsWith("/") || path.startsWith("//")) {
@@ -78,7 +92,11 @@ public final class ApiPath {
     }
 
     /**
-     * @param sensitive whether a parameter's value must not be logged
+     * Fills the path with parameter values.
+     *
+     * @param values    the parameter values by name
+     * @param sensitive tells whether a parameter's value must not be logged
+     * @return the path, and the path as it may be logged
      * @throws IllegalArgumentException if a value is missing
      */
     public Filled fill(Map<String, Object> values, Predicate<String> sensitive) {
@@ -97,7 +115,7 @@ public final class ApiPath {
         return new Filled(filled.toString(), logged(values, sensitive));
     }
 
-    /** The path again, with sensitive values hidden. */
+    /** Fills the path again with sensitive values hidden. */
     private String logged(Map<String, Object> values, Predicate<String> sensitive) {
         Matcher matcher = PLACEHOLDER.matcher(path);
         StringBuilder logged = new StringBuilder();
@@ -109,6 +127,7 @@ public final class ApiPath {
         return matcher.appendTail(logged).toString();
     }
 
+    /** Writes a value for the path, with its format or the default date formats. */
     private static String text(Object value, String format) {
         if (value instanceof Collection<?> several) {
             return several.stream().map(each -> text(each, format)).collect(Collectors.joining(","));
@@ -128,7 +147,7 @@ public final class ApiPath {
         return String.valueOf(value);
     }
 
-    /** Percent-encodes all but letters, digits and {@code - . _ ~}, which is right in a path and in a query. */
+    /** Percent-encodes everything except letters, digits and {@code - . _ ~}, which suits both a path and a query. */
     static String encode(String text) {
         StringBuilder encoded = new StringBuilder();
         for (byte b : text.getBytes(StandardCharsets.UTF_8)) {

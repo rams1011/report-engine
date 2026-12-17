@@ -12,16 +12,30 @@ import java.util.Map;
 /** Writes a report in one output type. */
 public interface ReportWriter {
 
+    /** Returns the output type this writer writes. */
     ReportDefinition.OutputType type();
 
+    /**
+     * Finds the writer for an output type.
+     *
+     * @param writers every writer
+     * @param type    the report's output type
+     * @return the writer
+     * @throws com.tx.report.run.ReportException with exit code 3 if no writer writes that type
+     */
     static ReportWriter of(List<ReportWriter> writers, ReportDefinition.OutputType type) {
         return writers.stream().filter(writer -> writer.type() == type).findFirst()
                 .orElseThrow(() -> ReportException.invalid("Output type " + type + " is not supported"));
     }
 
     /**
-     * The data a template is filled from: each parameter by name, each dataset by name as its rows, or as its one row
-     * (or {@code null}) for shape {@code row}.
+     * Builds the data a template is filled from.
+     *
+     * @param report     the report
+     * @param parameters the parameter values by name
+     * @param datasets   the rows by dataset name
+     * @return each parameter by name, and each dataset by name as its rows, or as its one row (or {@code null}) for
+     *         shape {@code row}
      */
     static Map<String, Object> templateData(ReportDefinition report, Map<String, Object> parameters,
                                             Map<String, List<Map<String, Object>>> datasets) {
@@ -35,10 +49,15 @@ public interface ReportWriter {
     }
 
     /**
+     * Writes the report file.
+     *
+     * @param report     the report
      * @param parameters typed values by name
-     * @param datasets   rows by dataset name. One with shape {@code row} has one row, or none when a template is
+     * @param datasets   rows by dataset name; one with shape {@code row} has one row, or none when a template is
      *                   only checked
-     * @throws com.tx.report.run.ReportException if the report can't be written
+     * @param file       stream of the file to write
+     * @throws IOException                       if the file cannot be written
+     * @throws com.tx.report.run.ReportException if the report cannot be produced
      */
     void write(ReportDefinition report, Map<String, Object> parameters,
                Map<String, List<Map<String, Object>>> datasets, OutputStream file) throws IOException;

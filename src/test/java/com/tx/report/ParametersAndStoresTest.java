@@ -19,10 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The All7 YTD report for a list of companies, with a server's value and a lookup, defined in YAML files and in
- * database tables. The year to date starts with the first premium of the server's company.
- */
+/** Tests the All7 YTD report with list, server and lookup parameters, defined in YAML files and in database tables. */
 class ParametersAndStoresTest extends EngineFixture {
 
     private static final String REPORT_ID = "QUICKSOLVER_ALL7_COMPANIES";
@@ -147,7 +144,7 @@ class ParametersAndStoresTest extends EngineFixture {
         assertOut(console, "The query of lookup YTD_START failed");
     }
 
-    /** The definitions folder is deleted, so nothing can still come from files. */
+    /** Moves the definitions into database tables and deletes the folder, so nothing can still come from files. */
     private void moveToDatabase() throws Exception {
         for (String table : DatabaseStores.TABLES.split(";\n")) {
             execute(table);

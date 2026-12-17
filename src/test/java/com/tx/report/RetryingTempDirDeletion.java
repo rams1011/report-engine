@@ -9,14 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Deletes a test's {@code @TempDir} folder, waiting for Windows to let go of its files. Every test uses it, through
- * {@code junit.jupiter.tempdir.deletion.strategy.default} in {@code junit-platform.properties}.
- *
- * <p>On Windows a file that another program has open, such as Defender or the search indexer reading a log or Excel
- * file the test has just written, is only marked for deletion, and its folder cannot be deleted until that program
- * is done. JUnit's own deletion tries once, so the test failed now and then. This one tries again for up to
- * {@value #MAX_WAIT_MILLIS} ms. If the folder still cannot be deleted, it is left in the temp folder with a warning
- * and the test does not fail: the test itself has passed.</p>
+ * Deletes a test's {@code @TempDir} folder, retrying for up to {@value #MAX_WAIT_MILLIS} ms while Windows still holds
+ * one of its files, for example while Defender scans a file the test wrote. A folder that stays held is left in the
+ * temp folder with a warning instead of failing the test. It is set for every test in
+ * {@code junit-platform.properties}.
  */
 public final class RetryingTempDirDeletion implements TempDirDeletionStrategy {
 

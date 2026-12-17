@@ -38,8 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The QuickSolver All7 YTD report with its settings, database and template, and helpers to run it and look at the
- * result. Every test uses its data: premiums by company ({@code dwp}) and surcharges ({@code surcharge}).
+ * Sets up the QuickSolver All7 YTD report with its settings, database and template, with helpers to run it and read
+ * the result.
  */
 @ExtendWith(OutputCaptureExtension.class)
 abstract class EngineFixture {
@@ -179,6 +179,7 @@ abstract class EngineFixture {
         ((LoggerContext) LoggerFactory.getILoggerFactory()).stop();
     }
 
+    /** Runs the engine as Control-M would and returns its exit code. */
     static int run(String... arguments) {
         return ReportEngineApplication.execute(arguments);
     }
@@ -196,39 +197,43 @@ abstract class EngineFixture {
         return runReport(ALL7_YTD, more);
     }
 
+    /** Runs the configuration check, with more arguments if given. */
     static int checkConfig(String... more) {
         List<String> arguments = new ArrayList<>(List.of(CHECK_CONFIG));
         arguments.addAll(List.of(more));
         return run(arguments.toArray(String[]::new));
     }
 
+    /** Asserts the exit code of a run. */
     static void assertExit(ExitCode expected, int actual) {
         assertEquals(expected.code(), actual, "exit code");
     }
 
+    /** Asserts the exit code of a run, with a message. */
     static void assertExit(ExitCode expected, int actual, String message) {
         assertEquals(expected.code(), actual, message);
     }
 
-    /** Each text is on standard output. */
+    /** Asserts that each text is on standard output. */
     static void assertOut(CapturedOutput console, String... texts) {
         for (String text : texts) {
             assertTrue(console.getOut().contains(text), text + " is not in: " + console.getOut());
         }
     }
 
-    /** Each text is on standard output or standard error. */
+    /** Asserts that each text is on standard output or standard error. */
     static void assertConsole(CapturedOutput console, String... texts) {
         for (String text : texts) {
             assertTrue(console.getAll().contains(text), text + " is not in: " + console.getAll());
         }
     }
 
+    /** Asserts that no report was written. */
     void assertNoReport() throws IOException {
         assertEquals(List.of(), reports(), "no report may be written");
     }
 
-    /** The files in the destination folder. */
+    /** Returns the files in the destination folder. */
     List<String> reports() throws IOException {
         return files(OUTPUT);
     }
@@ -251,25 +256,28 @@ abstract class EngineFixture {
         write(SETTINGS, Files.readString(home.resolve(SETTINGS)) + lines);
     }
 
-    /** Settings of an environment whose destination is {@code folder}. */
+    /** Writes the settings of an environment whose destination is {@code folder}. */
     void environment(String name, String folder) throws IOException {
         write("config/application-" + name + YAML,
                 "report:\n  destinations:\n    " + FINANCE_REPORTS + ": { folder: \"" + folder + "\" }\n");
     }
 
-    /** The environment of the server, as its REPORT_ENV would give it. */
+    /** Sets the server's environment, as its REPORT_ENV would. */
     static void serverEnvironment(String name) {
         System.setProperty(ReportEngineApplication.ENVIRONMENT_PROPERTY, name);
     }
 
+    /** Writes a report definition into the definitions folder. */
     void writeReport(String reportId, String definition) throws IOException {
         write(REPORTS + reportId + YAML, definition);
     }
 
+    /** Writes a SQL file into the definitions folder. */
     void writeSql(String name, String sql) throws IOException {
         write(SQL + name, sql);
     }
 
+    /** Writes a file below the home folder. */
     void write(String name, String content) throws IOException {
         Path file = home.resolve(name);
         Files.createDirectories(file.getParent());
@@ -308,16 +316,19 @@ abstract class EngineFixture {
         }
     }
 
+    /** Runs SQL on the fixture's database. */
     void execute(String sql) throws SQLException {
         execute(database, sql);
     }
 
+    /** Runs SQL on a connection. */
     static void execute(Connection connection, String sql) throws SQLException {
         try (Statement statement = connection.createStatement()) {
             statement.execute(sql);
         }
     }
 
+    /** Returns every row of an Excel report's first sheet, as text. */
     List<List<String>> rows(String file) throws IOException {
         List<List<String>> rows = new ArrayList<>();
         try (Workbook workbook = WorkbookFactory.create(home.resolve(OUTPUT).resolve(file).toFile(), null, true)) {
@@ -330,10 +341,7 @@ abstract class EngineFixture {
         return rows;
     }
 
-    /**
-     * The rows below the template's heading: one per premium, then one per surcharge, or the line without them. An
-     * empty cell of the template's table is {@code ""}.
-     */
+    /** Returns the rows below the template's heading; an empty cell is {@code ""}. */
     List<List<String>> dataRows(String file) throws IOException {
         List<List<String>> rows = rows(file);
         int heading = rows.indexOf(HEADING);
@@ -342,12 +350,12 @@ abstract class EngineFixture {
                 .map(row -> row.stream().map(cell -> cell == null ? "" : cell).toList()).toList();
     }
 
-    /** A premium's row in the file, with the amount as the template shows it: {@code $150,000.50}. */
+    /** Returns a premium's row as the file shows it, with the amount formatted, such as {@code $150,000.50}. */
     static List<String> premium(String company, String amount, String diaRate) {
         return List.of(company, "DWP", amount, diaRate, "");
     }
 
-    /** A surcharge's row in the file. */
+    /** Returns a surcharge's row as the file shows it. */
     static List<String> surcharge(String company, String amount, String text) {
         return List.of(company, "SURCHARGE", amount, "", text);
     }
@@ -356,6 +364,7 @@ abstract class EngineFixture {
     static final List<List<String>> ALL7_ROWS = List.of(premium("01", "$150,000.50", "2.36"), premium("02", "$80,000.00", "2.38"),
             surcharge("01", "$1,011.00", "Late filing surcharge"), surcharge("02", "$595.50", "Audit surcharge"));
 
+    /** Returns the files in a folder below the home folder. */
     List<String> files(String folder) throws IOException {
         if (!Files.exists(home.resolve(folder))) {
             return List.of();
@@ -365,7 +374,7 @@ abstract class EngineFixture {
         }
     }
 
-    /** Every line of every log file, which must all be JSON. */
+    /** Returns every line of every log file; each must be JSON. */
     List<JsonNode> log() throws IOException {
         List<JsonNode> lines = new ArrayList<>();
         for (String file : files("logs")) {

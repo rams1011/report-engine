@@ -8,9 +8,8 @@ import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
- * The IDs on every log line, by which a run is found in Elastic. {@code report.id} names the report,
- * {@code trace.id} one run of it, and {@code span.id} one step of the run ({@code report.step} says which).
- * Trace and span IDs have the W3C Trace Context format, so a tracing library can take over later.
+ * Puts the IDs that find a run in Elastic on every log line: {@code report.id} for the report, {@code trace.id} for
+ * one run and {@code span.id} for one step of it. The IDs use the W3C Trace Context format.
  */
 public final class RunLog {
 
@@ -31,7 +30,13 @@ public final class RunLog {
     private RunLog() {
     }
 
-    /** Starts a run's IDs on this thread and returns its trace ID. Called before Spring starts. */
+    /**
+     * Starts a run's IDs on this thread. It is called before Spring starts.
+     *
+     * @param reportId        the report, or {@code null} when checking every report
+     * @param controlMOrderId Control-M's order ID, or {@code null}
+     * @return the run's trace ID
+     */
     public static String start(String reportId, String controlMOrderId) {
         clear();
         String traceId = randomHex(TRACE_ID_BYTES);
@@ -47,6 +52,7 @@ public final class RunLog {
         return traceId;
     }
 
+    /** Removes the run's IDs from this thread. */
     public static void clear() {
         for (String key : new String[] {REPORT_ID, TRACE_ID, SPAN_ID, STEP, ORDER_ID}) {
             MDC.remove(key);
@@ -54,8 +60,13 @@ public final class RunLog {
     }
 
     /**
-     * Runs one step under its own span ID. When the step fails, its IDs stay in place, so that the error
-     * logged by the caller carries the ID of the step that failed.
+     * Runs one step under its own span ID. When the step fails its IDs stay in place, so the error the caller logs
+     * carries the ID of the step that failed.
+     *
+     * @param name the step's name, such as {@code data}
+     * @param work the step
+     * @param <T>  the step's result type
+     * @return the step's result
      */
     public static <T> T step(String name, Supplier<T> work) {
         String outerSpan = MDC.get(SPAN_ID);
@@ -68,7 +79,7 @@ public final class RunLog {
         return result;
     }
 
-    /** Runs work that concerns one of several reports under that report's ID and its own span ID. */
+    /** Runs work for one of several reports under that report's ID and its own span ID. */
     static <T> T forReport(String reportId, Supplier<T> work) {
         String outer = MDC.get(REPORT_ID);
         MDC.put(REPORT_ID, reportId);
@@ -83,15 +94,21 @@ public final class RunLog {
         }
     }
 
-    /** The time since {@code startedNanos}, for messages. */
+    /**
+     * Returns the seconds since a start time, for messages.
+     *
+     * @param startedNanos the start, from {@link System#nanoTime()}
+     * @return the seconds with one decimal, such as {@code 2.4}
+     */
     public static String seconds(long startedNanos) {
         return String.format(Locale.ROOT, "%.1f", (System.nanoTime() - startedNanos) / NANOS_PER_SECOND);
     }
 
+    /** Returns a random ID of the given number of bytes as hex. */
     private static String randomHex(int bytes) {
         byte[] id = new byte[bytes];
         RANDOM.nextBytes(id);
-        id[0] |= 1; // an ID of only zeros is not allowed
+        id[0] |= 1; // An ID of only zeros is not allowed.
         return HexFormat.of().formatHex(id);
     }
 }

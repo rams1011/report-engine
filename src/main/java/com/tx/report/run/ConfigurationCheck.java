@@ -12,8 +12,7 @@ import com.tx.report.output.ReportWriter;
 import com.tx.report.parameter.ParameterResolver;
 import com.tx.report.parameter.ParameterSource;
 import com.tx.report.parameter.ParameterValue;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -29,14 +28,13 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Checks report definitions against this environment without producing reports: the definitions and their
- * files, the environment's values, databases, APIs and folders for them, and that templates can be filled.
- * Queries are not run and APIs are not called.
+ * Checks report definitions against this environment without producing reports: the definitions and their files,
+ * the environment's values, databases, APIs and folders, and that templates can be filled. Queries are not run and
+ * APIs are not called.
  */
+@Slf4j
 @Component
 public class ConfigurationCheck {
-
-    private static final Logger log = LoggerFactory.getLogger(ConfigurationCheck.class);
 
     private final ReportDefinitionStore definitions;
     private final DefinitionValidator validator;
@@ -47,10 +45,17 @@ public class ConfigurationCheck {
     private final Destinations destinations;
     private final String environment;
 
-    /** A database is tried again only by a report with other timeouts. */
+    /**
+     * A database connection attempt; a database is tried again only by a report with other timeouts.
+     *
+     * @param name              the database's logical name
+     * @param connectionTimeout the report's connection timeout
+     * @param checkTimeout      the report's check timeout
+     */
     private record Attempt(String name, Duration connectionTimeout, Duration checkTimeout) {
     }
 
+    /** Creates the check with the services it uses. */
     ConfigurationCheck(ReportDefinitionStore definitions, DefinitionValidator validator, ParameterResolver parameters,
                        DataSourceProvider dataSources, ApiDatasetReader apis, List<ReportWriter> writers,
                        Destinations destinations, EngineSettings settings) {
@@ -64,7 +69,12 @@ public class ConfigurationCheck {
         this.environment = settings.env();
     }
 
-    /** @throws ReportException with exit code 3 if anything is wrong; the problems have been logged */
+    /**
+     * Checks one report, or every report when the command line names none.
+     *
+     * @param commandLine the arguments from Control-M
+     * @throws ReportException with exit code 3 if anything is wrong; the problems have been logged
+     */
     public void run(CommandLine commandLine) {
         commandLine.requireValid();
         List<String> reportIds = commandLine.reportId() == null ? definitions.reportIds() : List.of(commandLine.reportId());
@@ -85,6 +95,7 @@ public class ConfigurationCheck {
         log.info("Reports checked: {}, no problems", reportIds.size());
     }
 
+    /** Checks one report, logs its problems and tells whether it passed. */
     private boolean check(String reportId, Map<Attempt, Optional<String>> connections, Map<String, Optional<String>> folders) {
         List<String> problems = new ArrayList<>();
         try {
@@ -111,6 +122,7 @@ public class ConfigurationCheck {
         return false;
     }
 
+    /** Checks that this server's settings have a valid value for each {@code environment} parameter. */
     private void checkServerValues(ReportDefinition report, List<String> problems) {
         for (Parameter parameter : report.parameters()) {
             if (parameter.source() == ParameterSource.ENVIRONMENT) {
@@ -123,6 +135,7 @@ public class ConfigurationCheck {
         }
     }
 
+    /** Checks that each database the report uses answers, trying each with the same timeouts only once. */
     private void checkConnections(ReportDefinition report, Map<Attempt, Optional<String>> connections, List<String> problems) {
         for (String name : report.datasources()) {
             Attempt attempt = new Attempt(name, report.database().connectionTimeout(), report.database().checkTimeout());
@@ -130,7 +143,7 @@ public class ConfigurationCheck {
         }
     }
 
-    /** APIs are named in the settings; they are not called, as a call may be slow or cost money. */
+    /** Checks that each API the report uses is in the settings; APIs are not called, as a call may be slow or cost money. */
     private void checkApis(ReportDefinition report, List<String> problems) {
         for (String name : report.apis()) {
             try {
@@ -141,6 +154,7 @@ public class ConfigurationCheck {
         }
     }
 
+    /** Checks that files can be created in a destination; returns the problem, if any. */
     private Optional<String> checkFolder(String target) {
         try {
             destinations.checkWritable(target);
@@ -150,6 +164,7 @@ public class ConfigurationCheck {
         }
     }
 
+    /** Connects to a database; returns the problem, if any. */
     private Optional<String> connect(String name, ReportDefinition report) {
         try (Connection connection = dataSources.get(name, report).getConnection()) {
             return connection.isValid(report.database().checkTimeoutSeconds()) ? Optional.empty()
@@ -163,8 +178,8 @@ public class ConfigurationCheck {
     }
 
     /**
-     * Fills the template with sample parameters and no rows. Finds wrong blocks and unknown names outside
-     * repeated rows; the names inside them are only looked up when there is data.
+     * Fills the template with sample parameters and no rows, to find wrong blocks and unknown names outside repeated
+     * rows. Names inside repeated rows are only looked up when there is data.
      */
     private void checkTemplate(ReportDefinition report, List<String> problems) {
         Map<String, Object> samples = ParameterValue.samples(report);

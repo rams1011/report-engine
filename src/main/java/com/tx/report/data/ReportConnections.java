@@ -14,8 +14,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The connections a report's queries run on. For a report with {@code snapshot: true}, all queries on one data
- * source share one transaction that sees the data as it was when the first of them started.
+ * Gives a report's queries their databases. With {@code snapshot: true}, all queries on one data source share one
+ * transaction that sees the data as it was when the first query started.
  */
 @Component
 public class ReportConnections {
@@ -23,28 +23,37 @@ public class ReportConnections {
     private final DataSourceProvider dataSources;
     private final Map<String, Snapshot> snapshots = new HashMap<>();
 
+    /** Creates the connections for one run. */
     ReportConnections(DataSourceProvider dataSources) {
         this.dataSources = dataSources;
     }
 
+    /**
+     * Returns the database for a logical name, shared within the run when the report uses a snapshot.
+     *
+     * @param name   the logical name used in the definition
+     * @param report the report
+     * @return the database
+     */
     public synchronized DataSource get(String name, ReportDefinition report) {
         DataSource dataSource = dataSources.get(name, report);
         return report.database().isSnapshot() ? snapshots.computeIfAbsent(name, key -> new Snapshot(dataSource)) : dataSource;
     }
 
-    /** Ends the snapshots. Called as soon as everything is read: the database keeps old data for them. */
+    /** Ends the snapshots as soon as everything is read, because the database keeps old data for them. */
     @PreDestroy
     public synchronized void release() {
         snapshots.values().forEach(Snapshot::close);
         snapshots.clear();
     }
 
-    /** Opens its one connection for the first query, so that a failure to connect belongs to that query. */
+    /** A snapshot's one connection, opened for the first query so a failure to connect belongs to that query. */
     private static final class Snapshot extends AbstractDataSource {
 
         private final DataSource target;
         private SingleConnectionDataSource held;
 
+        /** Wraps the database's data source. */
         Snapshot(DataSource target) {
             this.target = target;
         }
@@ -71,7 +80,7 @@ public class ReportConnections {
             throw new UnsupportedOperationException();
         }
 
-        /** Back to the pool, which rolls the transaction back. */
+        /** Returns the connection to the pool, which rolls the transaction back. */
         void close() {
             if (held != null) {
                 held.destroy();
@@ -79,7 +88,10 @@ public class ReportConnections {
         }
     }
 
-    /** SERIALIZABLE gives the same view elsewhere, but on SQL Server it would lock what it reads. */
+    /**
+     * Returns the isolation level for a snapshot: SNAPSHOT on SQL Server, where SERIALIZABLE would lock what it reads,
+     * and SERIALIZABLE elsewhere.
+     */
     static int isolation(String url) {
         return ConfiguredDataSources.isSqlServer(url) ? SQLServerConnection.TRANSACTION_SNAPSHOT : Connection.TRANSACTION_SERIALIZABLE;
     }

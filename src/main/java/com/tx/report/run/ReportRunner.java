@@ -15,8 +15,7 @@ import com.tx.report.output.FileNamePattern;
 import com.tx.report.output.ReportWriter;
 import com.tx.report.parameter.ParameterLog;
 import com.tx.report.parameter.ParameterResolver;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
@@ -26,13 +25,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** One run of a report: prepare, query each dataset, write the file. */
+/** Runs one report: checks its definition and parameters, reads each dataset and writes the file. */
+@Slf4j
 @Component
 public class ReportRunner {
-
-    private static final Logger log = LoggerFactory.getLogger(ReportRunner.class);
     /** Windows' name for this computer, shown in the log. */
     private static final String COMPUTER_NAME_VARIABLE = "COMPUTERNAME";
+    /** Shown in the log when the computer's name is not known. */
     private static final String UNKNOWN_COMPUTER = "this computer";
     private static final long BYTES_PER_KB = 1024;
 
@@ -47,6 +46,7 @@ public class ReportRunner {
     private final List<ReportWriter> writers;
     private final Destinations destinations;
 
+    /** Creates the runner with the services a run uses. */
     ReportRunner(ReportDefinitionStore definitions, DefinitionValidator validator, ParameterResolver parameters,
                  DataSourceProvider dataSources, ReportConnections connections, DatasetReader datasets,
                  ApiDatasetReader apiDatasets, List<ReportWriter> writers, Destinations destinations,
@@ -63,10 +63,24 @@ public class ReportRunner {
         this.environment = settings.env();
     }
 
+    /**
+     * A report ready to read its data.
+     *
+     * @param report   the checked definition
+     * @param values   the parameter values by name
+     * @param folder   the folder the file goes to
+     * @param fileName the file's name
+     */
     private record Prepared(ReportDefinition report, Map<String, Object> values, Path folder, String fileName) {
     }
 
-    /** @throws ReportException if the report was not produced, unless it may be skipped without data */
+    /**
+     * Runs a report.
+     *
+     * @param commandLine the arguments from Control-M
+     * @param traceId     the run's trace ID, for the log
+     * @throws ReportException if the report was not produced, unless it may be skipped without data
+     */
     public void run(CommandLine commandLine, String traceId) {
         long started = System.nanoTime();
         log.info("Report {} started in environment {} (trace ID {})", commandLine.reportId(), environment, traceId);
@@ -94,6 +108,7 @@ public class ReportRunner {
         log.info("Report {} finished in {} s: {}", commandLine.reportId(), RunLog.seconds(started), file);
     }
 
+    /** Loads and checks the definition, resolves the parameters and works out the file's folder and name. */
     private Prepared prepare(CommandLine commandLine) {
         commandLine.requireValid();
         ReportDefinition report = definitions.load(commandLine.reportId());
@@ -114,7 +129,7 @@ public class ReportRunner {
         }
     }
 
-    /** All datasets in their order, stopping as soon as they have too many rows together. */
+    /** Reads all datasets in order, stopping as soon as they have too many rows together. */
     private Map<String, List<Map<String, Object>>> query(Prepared run) {
         Map<String, List<Map<String, Object>>> data = new LinkedHashMap<>();
         int rowsLeft = run.report().output().maxRows();
@@ -127,13 +142,14 @@ public class ReportRunner {
         return data;
     }
 
-    /** A total is a row even without data, so single rows only count if the report has nothing else. */
+    /** Tells whether the report has no data; single-row datasets count only when it has nothing else, as a total is a row even without data. */
     private static boolean isEmpty(ReportDefinition report, Map<String, List<Map<String, Object>>> data) {
         boolean onlySingleRows = report.datasets().stream().allMatch(dataset -> dataset.shape() == Shape.ROW);
         return report.datasets().stream().filter(dataset -> onlySingleRows || dataset.shape() == Shape.ROWS)
                 .allMatch(dataset -> data.get(dataset.name()).isEmpty());
     }
 
+    /** Fails the run when a dataset with shape {@code row} gave no row. */
     private static void requireSingleRows(ReportDefinition report, Map<String, List<Map<String, Object>>> data) {
         for (ReportDefinition.Dataset dataset : report.datasets()) {
             if (dataset.shape() == Shape.ROW && data.get(dataset.name()).isEmpty()) {
@@ -143,6 +159,7 @@ public class ReportRunner {
         }
     }
 
+    /** Reads one dataset from its query or its API, with no more rows than are left. */
     private List<Map<String, Object>> query(Prepared run, ReportDefinition.Dataset dataset, int rowsLeft) {
         boolean single = dataset.shape() == Shape.ROW;
         String tooMany = single ? "Dataset " + dataset.name() + " must give one row (shape: row), but gave several"
@@ -155,6 +172,7 @@ public class ReportRunner {
                 dataset.query(), run.values()), single ? 1 : rowsLeft, tooMany);
     }
 
+    /** Writes the report file and logs its size. */
     private Path write(Prepared run, Map<String, List<Map<String, Object>>> data) {
         long started = System.nanoTime();
         ReportWriter writer = ReportWriter.of(writers, run.report().output().type());

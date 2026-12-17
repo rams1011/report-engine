@@ -8,12 +8,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Checks on a report's SQL. They catch mistakes early; what really protects a database is that the
- * engine's login may only read.
+ * Checks a report's SQL to catch mistakes early. What really protects a database is that the engine's login may only
+ * read.
  */
 public final class SqlText {
 
-    /** Comments, 'text', "names" and [names]: nothing in them is SQL code. */
+    /** Comments, 'text', "names" and [names], whose content is not SQL code. */
     private static final Pattern NOT_CODE = Pattern.compile(
             "--[^\\r\\n]*+|/\\*.*?\\*/|'[^']*+'|\"[^\"]*+\"|\\[[^\\]]*+\\]", Pattern.DOTALL);
     private static final Pattern PARAMETER = Pattern.compile("(?<![:\\w]):([A-Za-z_]\\w*)");
@@ -24,11 +24,20 @@ public final class SqlText {
 
     private final String code;
 
+    /**
+     * Prepares a query for checking.
+     *
+     * @param sql the query's text
+     */
     public SqlText(String sql) {
         this.code = NOT_CODE.matcher(sql).replaceAll(" ").strip();
     }
 
-    /** The names written as {@code :NAME}. */
+    /**
+     * Finds the parameters the query uses.
+     *
+     * @return the names written as {@code :NAME}, outside comments and quotes
+     */
     public Set<String> parameters() {
         Set<String> names = new LinkedHashSet<>();
         Matcher matcher = PARAMETER.matcher(code);
@@ -38,7 +47,7 @@ public final class SqlText {
         return names;
     }
 
-    /** Why this is not one SELECT statement, if it is not. */
+    /** Returns why the SQL is not a single read-only SELECT query, or empty when it is one. */
     Optional<String> problem() {
         if (!QUERY.matcher(code).matches()) {
             return Optional.of("must be a SELECT query");

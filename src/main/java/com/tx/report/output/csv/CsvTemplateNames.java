@@ -14,8 +14,8 @@ import java.util.Optional;
 import java.util.TreeMap;
 
 /**
- * Checks a CSV template against a report's parameters and datasets, before any query runs. A dataset's columns are
- * only known when it runs: a missing one fails the run then.
+ * Checks the names in a CSV template against a report's parameters and datasets before any query runs. Columns are
+ * only known when the query runs, so a missing column fails the run then.
  */
 public final class CsvTemplateNames {
 
@@ -24,15 +24,19 @@ public final class CsvTemplateNames {
     private final Map<String, Parameter> parameters = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     private final Map<String, Dataset> datasets = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
+    /** Creates the check with the report's names, matched ignoring case. */
     private CsvTemplateNames(Map<String, Parameter> parameters, List<Dataset> datasets) {
         this.parameters.putAll(parameters);
         datasets.forEach(dataset -> this.datasets.put(dataset.name(), dataset));
     }
 
     /**
-     * Everything that is wrong with the template for this report, each starting with {@code line N:}.
+     * Checks a CSV template against a report.
      *
-     * @param parameters by name
+     * @param template   the parsed template
+     * @param parameters the report's parameters by name
+     * @param datasets   the report's datasets
+     * @return each problem, starting with {@code line N:}; empty when there are none
      */
     public static List<String> problems(CsvTemplate template, Map<String, Parameter> parameters, List<Dataset> datasets) {
         List<String> problems = new ArrayList<>(template.problems());
@@ -43,6 +47,7 @@ public final class CsvTemplateNames {
         return problems;
     }
 
+    /** Checks one name the template uses. */
     private Optional<String> check(CsvTemplate.Use use) {
         boolean rooted = use.path().startsWith(ROOT);
         String[] path = (rooted ? use.path().substring(ROOT.length()) : use.path()).split("\\.");
@@ -66,6 +71,7 @@ public final class CsvTemplateNames {
         return Optional.empty();
     }
 
+    /** Checks that an {@code #each} block opens on a list: a parameter with several values or a dataset of rows. */
     private static Optional<String> each(String[] path, Parameter parameter, Dataset dataset) {
         if (path.length > 1) {
             return Optional.of("a dataset's column is not a list; use {{#each " + path[0] + "}}");
@@ -81,7 +87,7 @@ public final class CsvTemplateNames {
         return Optional.empty();
     }
 
-    /** Whether the format suits the parameter's type. Datasets' formats are checked with their values. */
+    /** Checks that a format suits the parameter's type; datasets' formats are checked with their values. */
     private static Optional<String> format(Parameter parameter, String format) {
         if (format == null || !CsvValues.isNumberFormat(format) && !CsvValues.isDateFormat(format, false)) {
             return Optional.empty(); // no format, or none at all, which the template's own problems name

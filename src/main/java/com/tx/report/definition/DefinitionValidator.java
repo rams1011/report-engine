@@ -33,36 +33,50 @@ import java.util.regex.Pattern;
 
 import static com.tx.report.Text.isBlank;
 
-/** Checks a definition before anything is queried. Works on the model, so it applies to every store. */
+/** Checks a report definition before anything is queried. It works on the model, so it applies to every store. */
 @Component
 public class DefinitionValidator {
 
-    /** Names are used in SQL, in templates and on the command line. */
+    /** A valid name; names are used in SQL, in templates and on the command line. */
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
-    /** A field of an API's JSON answer, and a path of fields. */
+    /** A field of an API's JSON answer. */
     private static final String FIELD = "[A-Za-z_$][A-Za-z0-9_$-]*";
     private static final Pattern JSON_FIELD = Pattern.compile(FIELD);
+    /** A dotted path of fields in an API's JSON answer. */
     private static final Pattern JSON_PATH = Pattern.compile(FIELD + "(\\." + FIELD + ")*");
 
     /** The report's own database settings, as the YAML writes them. */
     private static final String DATABASE = "database.";
 
+    /** The rows an Excel sheet can have. */
     private static final int EXCEL_ROWS = 1_048_576;
-    /** All rows are in memory before the file is written. */
+    /** The most rows a CSV report may have, as all rows are in memory before the file is written. */
     private static final int CSV_ROWS = 1_000_000;
     private static final String EXCEL_EXTENSION = ".xlsx";
     private static final String CSV_EXTENSION = ".csv";
 
+    /** The sources whose parameters may have several values. */
     private static final Set<ParameterSource> MULTIPLE =
             Set.of(ParameterSource.INPUT, ParameterSource.FIXED, ParameterSource.ENVIRONMENT);
 
     private final ResourceStore resources;
 
+    /**
+     * Creates the validator.
+     *
+     * @param resources the store with the report's SQL and templates
+     */
     public DefinitionValidator(ResourceStore resources) {
         this.resources = resources;
     }
 
-    /** @throws ReportException with exit code 3, listing every problem */
+    /**
+     * Checks a report definition.
+     *
+     * @param requestedId the report ID Control-M asked for
+     * @param report      the definition
+     * @throws ReportException with exit code 3, listing every problem
+     */
     public void validate(String requestedId, ReportDefinition report) {
         List<String> problems = new ArrayList<>();
         if (!requestedId.equals(report.reportId())) {
@@ -118,7 +132,10 @@ public class DefinitionValidator {
         }
     }
 
-    /** Templates ignore case, so names that differ only in case would hide each other. */
+    /**
+     * Checks that a name is valid and not used twice; templates ignore case, so names that differ only in case would
+     * hide each other.
+     */
     private static boolean checkName(String kind, String name, Set<String> names, List<String> problems) {
         if (name == null || !NAME.matcher(name).matches()) {
             problems.add(kind + " name '" + name + "' must consist of letters, digits and _, and not start with a digit");
@@ -135,6 +152,7 @@ public class DefinitionValidator {
         return true;
     }
 
+    /** Checks one parameter against its source's rules. */
     private void checkParameter(Parameter p, Map<String, Parameter> earlier, List<String> problems) {
         ParameterSource source = p.source();
         if ((p.required() || p.defaultValue() != null) && source != ParameterSource.INPUT) {
@@ -185,6 +203,7 @@ public class DefinitionValidator {
         }
     }
 
+    /** Checks a parameter's minimum, maximum, allowed values and pattern. */
     private static void checkRules(Parameter p, List<String> problems) {
         if ((p.min() != null || p.max() != null) && !p.type().isNumber()) {
             problems.add(p.name() + ": min and max are only for numbers");
@@ -207,6 +226,7 @@ public class DefinitionValidator {
         }
     }
 
+    /** Checks that a value written in the definition is valid for the parameter. */
     private static void checkValue(Parameter parameter, String text, List<String> problems) {
         try {
             ParameterValue.parse(parameter, text);
@@ -215,6 +235,7 @@ public class DefinitionValidator {
         }
     }
 
+    /** Runs a check and adds its failure to the problems. */
     private static void collect(Parameter parameter, List<String> problems, Runnable check) {
         try {
             check.run();
@@ -223,6 +244,7 @@ public class DefinitionValidator {
         }
     }
 
+    /** Checks a derived parameter's expression with sample values of the parameters it uses. */
     private static void checkExpression(Parameter parameter, Map<String, Parameter> earlier, List<String> problems) {
         if (isBlank(parameter.expression())) {
             problems.add(parameter.name() + ": expression is missing");
@@ -243,6 +265,7 @@ public class DefinitionValidator {
         });
     }
 
+    /** Checks that a SQL file exists and uses only parameters defined before it. */
     private void checkQuery(String what, String query, Set<String> parameters, List<String> problems) {
         String content = read(query, what + ": query", resources::readText, problems);
         if (content == null) {
@@ -258,6 +281,7 @@ public class DefinitionValidator {
         }
     }
 
+    /** Checks a dataset's API call: its path, rows and date fields. */
     private static void checkApi(Dataset dataset, Map<String, Parameter> parameters, List<String> problems) {
         String what = "dataset " + dataset.name() + ": ";
         ReportDefinition.ApiCall call = dataset.api();
@@ -285,6 +309,7 @@ public class DefinitionValidator {
         }
     }
 
+    /** Checks the output: its template, file name and row limit. */
     private void checkOutput(ReportDefinition report, Map<String, Parameter> parameters, List<String> problems) {
         Output output = report.output();
         boolean csv = output.type() == OutputType.CSV;
@@ -322,6 +347,7 @@ public class DefinitionValidator {
         }
     }
 
+    /** Checks the CSV settings and the names the CSV template uses. */
     private void checkCsvTemplate(ReportDefinition report, Map<String, Parameter> parameters, List<String> problems) {
         Output output = report.output();
         ReportDefinition.Csv csv = output.csvOrDefault();
@@ -339,7 +365,7 @@ public class DefinitionValidator {
         }
     }
 
-    /** Without a template the one dataset is written as it is, with its query's columns as the header. */
+    /** Checks a CSV report without a template, which must have exactly one dataset, from a query. */
     private static void checkPlainCsv(ReportDefinition report, List<String> problems) {
         List<Dataset> datasets = report.datasets();
         if (datasets.size() > 1) {
@@ -357,6 +383,7 @@ public class DefinitionValidator {
         }
     }
 
+    /** Reads a file of the report; adds a problem and returns {@code null} when it is missing or cannot be read. */
     private static <T> T read(String name, String what, Function<String, T> reader, List<String> problems) {
         if (isBlank(name)) {
             problems.add(what + " is missing");

@@ -9,10 +9,12 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 @Component
+/** Runs a lookup parameter's query on its database. */
 class DatabaseLookupQuery implements LookupQuery {
 
     private final DatasetReader reader;
 
+    /** Creates the lookup with the reader that runs queries. */
     DatabaseLookupQuery(DatasetReader reader) {
         this.reader = reader;
     }

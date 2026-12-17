@@ -18,7 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The settings of this environment ({@code report.*}): {@code config\application.yaml}, then
+ * This environment's {@code report.*} settings, from {@code config\application.yaml} and then
  * {@code config\application-<environment>.yaml}.
  *
  * @param env               the environment, such as {@code uat}; from {@code REPORT_ENV}
@@ -35,11 +35,18 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
                              DatabaseSettings database, Map<String, Api> apis) {
 
     private static final String DATABASE = "report.database.";
+    /** A JDBC address that contains a password. */
     private static final Pattern PASSWORD_IN_URL = Pattern.compile(".*;\\s*(password|pwd)\\s*=.*");
     /** A {@code ${VARIABLE}} that Spring left as it is, because the variable is not set. */
     private static final Pattern UNSET_VARIABLE = Pattern.compile(".*\\$\\{([^}:]+).*");
+    /** A JDBC address that logs in with the service account. */
     private static final Pattern INTEGRATED_SECURITY = Pattern.compile(".*;\\s*integratedsecurity\\s*=\\s*true.*");
 
+    /**
+     * Checks the settings and fills empty maps.
+     *
+     * @throws IllegalArgumentException if a setting is missing or wrong
+     */
     public EngineSettings {
         if (database == null) {
             throw new IllegalArgumentException("report.database is not set");
@@ -60,10 +67,14 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
     }
 
     /**
-     * The setting with this name, from a map such as {@link #datasources()}.
+     * Finds a setting by name in a map such as {@link #datasources()}.
      *
-     * @param missing the message if there is none, such as {@code This server has no data source X}
-     * @throws ReportException with exit code 3, which names the settings there are
+     * @param settings the settings by name
+     * @param name     the name to find
+     * @param missing  the message when there is none, such as {@code This server has no data source X}
+     * @param <T>      the kind of setting
+     * @return the setting
+     * @throws ReportException with exit code 3, naming the settings there are
      */
     public static <T> T named(Map<String, T> settings, String name, String missing) {
         T found = settings.get(name);
@@ -73,7 +84,12 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
         return found;
     }
 
-    /** For the stores that read files. */
+    /**
+     * Returns the definitions folder, for the stores that read files.
+     *
+     * @return the folder
+     * @throws IllegalArgumentException if it is not set
+     */
     public Path requiredDefinitionsFolder() {
         if (definitionsFolder == null) {
             throw new IllegalArgumentException("report.definitions-folder is not set");
@@ -91,10 +107,12 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
      */
     public record Database(String url, String username, String password) {
 
+        /** Tells whether the database is reached with a login instead of the service account. */
         public boolean hasLogin() {
             return !Text.isBlank(username);
         }
 
+        /** Checks the address and login; fails with the setting's name. */
         private void check(String setting) {
             if (Text.isBlank(url)) {
                 throw new IllegalArgumentException(setting + ".url is not set");
@@ -121,6 +139,7 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
         }
     }
 
+    /** Fails when a value still holds a {@code ${VARIABLE}} because the variable is not set. */
     private static void unsetVariable(String setting, String value) {
         Matcher unset = value == null ? null : UNSET_VARIABLE.matcher(value);
         if (unset != null && unset.matches()) {
@@ -146,6 +165,7 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
 
         private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
 
+        /** Sets the defaults for settings that are not set. */
         public Api {
             connectTimeout = connectTimeout == null ? Duration.ofSeconds(10) : connectTimeout;
             readTimeout = readTimeout == null ? Duration.ofSeconds(60) : readTimeout;
@@ -154,15 +174,17 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
             retryWait = retryWait == null ? Duration.ofSeconds(2) : retryWait;
         }
 
+        /** Tells whether the API is called with a login. */
         public boolean hasLogin() {
             return !Text.isBlank(username);
         }
 
-        /** The address without a slash at its end, so that a path starting with one can follow. */
+        /** Returns the address without a slash at its end, so a path starting with one can follow. */
         public String base() {
             return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
         }
 
+        /** Checks the address, login and limits; fails with the setting's name. */
         private void check(String setting) {
             if (Text.isBlank(url)) {
                 throw new IllegalArgumentException(setting + ".url is not set");
@@ -208,13 +230,19 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
         }
     }
 
-    /** @param folder complete path, such as {@code D:/reports/dia} or {@code //server/share/dia} */
+    /**
+     * A folder reports are written to.
+     *
+     * @param folder complete path, such as {@code D:/reports/dia} or {@code //server/share/dia}
+     */
     public record Destination(String folder) {
 
+        /** Returns the folder as a path. */
         public Path path() {
             return Path.of(folder).normalize();
         }
 
+        /** Checks that the folder is a complete path; fails with the setting's name. */
         private void check(String setting) {
             if (Text.isBlank(folder)) {
                 throw new IllegalArgumentException(setting + " is not set");

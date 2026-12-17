@@ -71,11 +71,12 @@ class DatabaseSettingsTest extends EngineFixture {
         assertEquals(DEFAULTS, DEFAULTS.overriddenBy(DatabaseSettings.NONE));
     }
 
-    /** The fixture's report with one more line in its database block. */
+    /** Returns the fixture's report with one more line in its database block. */
     private static String withDatabase(String line) {
         return DEFINITION.replace(DATASOURCE, DATASOURCE + "  " + line + "\n");
     }
 
+    /** Returns the settings lines that give the environment its own query timeout. */
     private static String environmentQueryTimeout() {
         return """
                   database:
@@ -83,7 +84,7 @@ class DatabaseSettingsTest extends EngineFixture {
                 """.formatted(ENVIRONMENT_QUERY_SECONDS);
     }
 
-    /** As the log shows it before each query. */
+    /** Returns the query timeout as the log shows it before each query. */
     private static String queryTimeout(int seconds) {
         return "at most " + seconds + " s";
     }

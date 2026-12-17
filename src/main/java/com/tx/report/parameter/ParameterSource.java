@@ -17,7 +17,7 @@ public enum ParameterSource {
     /** The engine, see {@link SystemValue}. */
     SYSTEM;
 
-    /** As written in a definition. */
+    /** Returns the source as written in a definition, such as {@code input}. */
     public String label() {
         return name().toLowerCase(Locale.ROOT);
     }

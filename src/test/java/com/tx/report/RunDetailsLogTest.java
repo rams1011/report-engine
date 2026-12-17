@@ -114,6 +114,7 @@ class RunDetailsLogTest extends EngineFixture {
         assertTrue(lines.stream().anyMatch(line -> line.contains("report.step=query dwp")), console.getOut());
     }
 
+    /** Asserts that the secret is neither on the console nor in the log file. */
     private void assertSecretIsHidden(CapturedOutput console) throws Exception {
         assertFalse(console.getAll().contains(SECRET), "on the console: " + console.getAll());
         assertFalse(log().toString().contains(SECRET), "in the log file");

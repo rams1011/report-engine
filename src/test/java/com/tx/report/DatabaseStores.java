@@ -34,6 +34,7 @@ final class DatabaseStores {
     private DatabaseStores() {
     }
 
+    /** Returns access to the fixture's database. */
     private static JdbcTemplate database() {
         return new JdbcTemplate(new DriverManagerDataSource(EngineFixture.DATABASE));
     }

@@ -10,13 +10,14 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 
-/** SQL and templates as files below the definitions folder. */
+/** Reads SQL files and templates from the definitions folder. */
 @Component
 @ConditionalOnProperty(name = "report.resource-store", havingValue = "files", matchIfMissing = true)
 class FileResourceStore implements ResourceStore {
 
     private final Path folder;
 
+    /** Creates the store for the definitions folder in the settings. */
     FileResourceStore(EngineSettings settings) {
         this.folder = settings.requiredDefinitionsFolder();
     }

@@ -23,10 +23,7 @@ import static com.tx.report.run.ExitCode.INVALID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-/**
- * The All7 YTD report with several datasets: the premiums and the surcharges, from two databases, form one table,
- * and the year's total is in the heading.
- */
+/** Tests the All7 YTD report with several datasets from two databases, and a single-row total in the heading. */
 public class DatasetsTest extends EngineFixture {
 
     private static final String SURCHARGE_DATABASE = "jdbc:h2:mem:surcharges;MODE=MSSQLServer";
@@ -96,9 +93,9 @@ public class DatasetsTest extends EngineFixture {
         assertNoReport();
     }
 
-    /** Two premiums and two surcharges; the total does not count. */
     @Test
     void theRowLimitCountsAllListsTogether(CapturedOutput console) throws Exception {
+        // Two premiums and two surcharges; the total does not count.
         maxRows(4);
         assertExit(SUCCESS, runAll7());
         Files.delete(home.resolve(OUTPUT).resolve(ALL7_FILE));
@@ -126,10 +123,10 @@ public class DatasetsTest extends EngineFixture {
         assertOut(console, message);
     }
 
-    /** Another connection adds a premium between the first and the last query of the run. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void aSnapshotHidesChangesDuringTheRun(boolean snapshot) throws Exception {
+        // Another connection adds a premium between the first and the last query of the run.
         execute("CREATE ALIAS add_premium FOR \"com.tx.report.DatasetsTest.addPremium\"");
         writeSql("add-premium.sql", "SELECT add_premium() AS ADDED");
         writeReport(ALL7_YTD, REPORT
@@ -150,17 +147,19 @@ public class DatasetsTest extends EngineFixture {
         assertExit(TEMPORARY_FAILURE, runAll7());
     }
 
-    /** Called by the database. */
+    /** Adds a premium while a query runs; the database calls it. */
     public static int addPremium() throws SQLException {
         try (Connection other = DriverManager.getConnection(DATABASE); Statement statement = other.createStatement()) {
             return statement.executeUpdate("INSERT INTO premium VALUES ('04', '2026-06-01', 50, 2.40)");
         }
     }
 
+    /** Writes the report with a row limit. */
     private void maxRows(int rows) throws Exception {
         writeReport(ALL7_YTD, REPORT.replace("type: EXCEL", "type: EXCEL\n  maxRows: " + rows));
     }
 
+    /** Runs SQL on the surcharges database. */
     private void surcharges(String sql) throws SQLException {
         execute(surcharges, sql);
     }

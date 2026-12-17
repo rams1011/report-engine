@@ -14,10 +14,7 @@ import static com.tx.report.run.ExitCode.SUCCESS;
 import static com.tx.report.run.ExitCode.INVALID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * All7 YTD reports in the shared definitions folder, in a folder per vertical, and in folders of any depth, side by
- * side. Finance has the fixture's report; DIA has its own for company 02, and one stays shared.
- */
+/** Tests All7 YTD reports in vertical folders, in folders of any depth, and in the shared definitions folder. */
 class VerticalsTest extends EngineFixture {
 
     private static final String DIA_REPORT = "QUICKSOLVER_ALL7_DIA";
@@ -26,7 +23,7 @@ class VerticalsTest extends EngineFixture {
     /** Only company 02's premium, then every surcharge. */
     private static final List<String> COMPANY_02 = premium("02", "$80,000.00", "2.38");
 
-    /** The fixture's report moves to finance; DIA gets its own, and one stays shared. */
+    /** Moves the fixture's report to finance, gives DIA its own, and keeps one shared. */
     @BeforeEach
     void verticals() throws IOException {
         for (String name : List.of("reports/" + ALL7_YTD + ".yaml", "sql/all7-dwp.sql", "sql/all7-surcharge.sql",
@@ -85,9 +82,9 @@ class VerticalsTest extends EngineFixture {
         assertConsole(console, "there is no NOTHING.yaml in");
     }
 
-    /** A folder per report, with its SQL and template next to it, and folders nested inside a vertical. */
     @Test
     void aReportCanSitInAnyFolderWithItsFilesNextToIt(CapturedOutput console) throws Exception {
+        // A folder per report, with its SQL and template next to it, and folders nested inside a vertical.
         String own = "definitions/finance/quicksolver/QUICKSOLVER_ALL7_OWN/";
         write(own + "QUICKSOLVER_ALL7_OWN.yaml", definition("QUICKSOLVER_ALL7_OWN")
                 .replace("query: ../sql/all7-dwp.sql", "query: dwp.sql")
@@ -110,9 +107,9 @@ class VerticalsTest extends EngineFixture {
         assertOut(console, "Reports checked: 5, no problems");
     }
 
-    /** A path is relative to the report's own file, so a shared report's path without ../ looks in reports. */
     @Test
     void pathsAreRelativeToTheReportsFile(CapturedOutput console) throws Exception {
+        // A path is relative to the report's own file, so a shared report's path without ../ looks in reports.
         writeReport(SHARED_REPORT, definition(SHARED_REPORT).replace("query: ../sql/", "query: sql/"));
         assertExit(INVALID, runReport(SHARED_REPORT));
         assertConsole(console, Path.of("reports", "sql", "all7-dwp.sql") + " does not exist");
@@ -126,16 +123,16 @@ class VerticalsTest extends EngineFixture {
         assertConsole(console, "'../../all7-dwp.sql' must be a file in the definitions folder");
     }
 
-    /** Hidden folders, such as .git or .idea, are never searched. */
     @Test
     void hiddenFoldersAreSkipped(CapturedOutput console) throws Exception {
+        // Hidden folders, such as .git or .idea, are never searched.
         write("definitions/.git/" + ALL7_YTD + ".yaml", "nonsense");
         write("definitions/finance/.idea/HIDDEN.yaml", "nonsense");
         assertExit(SUCCESS, checkConfig());
         assertOut(console, "Reports checked: 3, no problems");
     }
 
-    /** A copy of the fixture's report with its own ID, file name and SQL; DIA's SQL finds only company 02. */
+    /** Writes a copy of the fixture's report with its own ID, file name and SQL; DIA's SQL finds only company 02. */
     private void report(String vertical, String reportId) throws IOException {
         String folder = vertical.isEmpty() ? "definitions/" : "definitions/" + vertical + "/";
         write(folder + "reports/" + reportId + ".yaml", definition(reportId));
@@ -148,6 +145,7 @@ class VerticalsTest extends EngineFixture {
         }
     }
 
+    /** Returns the fixture's definition with another report ID and file name. */
     private static String definition(String reportId) {
         return DEFINITION.replace("reportId: " + ALL7_YTD, "reportId: " + reportId)
                 .replace("fileName: \"quicksolver_all7_ytd_", "fileName: \"" + reportId.toLowerCase() + "_");

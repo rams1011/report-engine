@@ -8,11 +8,20 @@ import javax.sql.DataSource;
 public interface DataSourceProvider {
 
     /**
+     * Returns the database for a logical name.
+     *
+     * @param name   the logical name used in the definition
      * @param report the report that reads it, whose database settings apply
+     * @return the database
      * @throws com.tx.report.run.ReportException with exit code 3 if this server has no such data source
      */
     DataSource get(String name, ReportDefinition report);
 
-    /** Which database the name stands for, for the log. Never contains a password or other secret. */
+    /**
+     * Describes the database behind a logical name, for the log. Never contains a password or other secret.
+     *
+     * @param name the logical name
+     * @return the description, such as the server and database name
+     */
     String describe(String name);
 }

@@ -23,6 +23,12 @@ public class ParameterResolver {
     private final EngineSettings settings;
     private final LookupQuery lookups;
 
+    /**
+     * Creates the resolver.
+     *
+     * @param settings this server's settings, for {@code environment} parameters
+     * @param lookups  runs {@code lookup} parameters' queries
+     */
     public ParameterResolver(EngineSettings settings, LookupQuery lookups) {
         this.settings = settings;
         this.lookups = lookups;
@@ -31,9 +37,11 @@ public class ParameterResolver {
     /**
      * Resolves the parameters in the order they are declared. An optional one without a value is {@code null}.
      *
-     * @param report a validated definition
-     * @param inputs the values from Control-M
-     * @throws ReportException with exit code 3, listing every problem; or as the lookup query fails
+     * @param report       a validated definition
+     * @param inputs       the values from Control-M
+     * @param runTimestamp when the run started, for {@code RUN_TIMESTAMP}
+     * @return the values by name
+     * @throws ReportException with exit code 3, listing every problem, or as a lookup query fails
      */
     public Map<String, Object> resolve(ReportDefinition report, Map<String, String> inputs, LocalDateTime runTimestamp) {
         List<String> problems = new ArrayList<>();
@@ -53,6 +61,7 @@ public class ParameterResolver {
         return Collections.unmodifiableMap(values);
     }
 
+    /** Resolves the parameters, with or without running lookup queries, and collects the problems. */
     private Map<String, Object> resolve(ReportDefinition report, Map<String, String> inputs, LocalDateTime runTimestamp,
                                         boolean withLookups, List<String> problems) {
         Map<String, Object> values = new LinkedHashMap<>();
@@ -80,7 +89,7 @@ public class ParameterResolver {
         return values;
     }
 
-    /** Whether a message about the parameter could contain its value; without one, "is required" is safe to show. */
+    /** Tells whether a message about the parameter could contain its value; without one, "is required" is safe to show. */
     private boolean hasValue(Parameter parameter, Map<String, String> inputs) {
         return switch (parameter.source()) {
             case INPUT -> !isBlank(inputs.get(parameter.name())) || parameter.defaultValue() != null;
@@ -90,6 +99,7 @@ public class ParameterResolver {
         };
     }
 
+    /** Resolves an {@code input} parameter from Control-M's text or its default. */
     private static Object input(Parameter parameter, String text) {
         String given = isBlank(text) ? parameter.defaultValue() : text;
         if (given != null) {
@@ -101,11 +111,18 @@ public class ParameterResolver {
         return null;
     }
 
+    /** Resolves a {@code fixed} parameter from its value, or from Control-M's text when it may be overridden. */
     private static Object fixed(Parameter parameter, String override) {
         return ParameterValue.parse(parameter, isBlank(override) ? parameter.value() : override);
     }
 
-    /** @throws IllegalArgumentException if this server's settings have no valid value for the parameter */
+    /**
+     * Resolves an {@code environment} parameter from this server's settings.
+     *
+     * @param parameter the parameter
+     * @return the value
+     * @throws IllegalArgumentException if this server's settings have no valid value for the parameter
+     */
     public Object environment(Parameter parameter) {
         String text = settings.parameters().get(parameter.name());
         if (isBlank(text)) {
@@ -114,10 +131,12 @@ public class ParameterResolver {
         return ParameterValue.parse(parameter, text);
     }
 
+    /** Resolves a {@code derived} parameter from its expression. */
     private static Object derived(Parameter parameter, Map<String, Object> earlier) {
         return ParameterValue.check(parameter, ParameterValue.derive(parameter, earlier));
     }
 
+    /** Resolves a {@code lookup} parameter, running its query once for all lookups that share it. */
     private Object lookup(ReportDefinition report, Parameter parameter, Map<String, Object> earlier,
                           Map<List<String>, LookupQuery.Row> rows) {
         LookupQuery.Row row = rows.computeIfAbsent(List.of(report.datasourceOf(parameter), parameter.query()),

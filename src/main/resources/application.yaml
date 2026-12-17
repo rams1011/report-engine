@@ -21,6 +21,7 @@ logging:
   level:
     root: warn
     com.tx.report: info
+    com.tx.template: info
 
 # Defaults of the engine's own settings; an environment's application-<environment>.yaml can change them.
 report:
