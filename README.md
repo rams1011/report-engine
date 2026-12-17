@@ -1063,7 +1063,9 @@ For any failed run, find its `trace.id` in the console or Control-M output, and 
 
 **Test data:** every test uses the QuickSolver All7 YTD report and its data: the `premium` and `surcharge` tables, the datasets `dwp`, `surcharge` and `totals`, and the parameters `REPORT_YEAR`, `REPORT_MONTH` and `YTD_START` to `YTD_THROUGH`. `EngineFixture` sets it up, with copies of the demo's templates in `src/test/resources/templates`. A test that needs a different template changes a cell of that copy (`templateCells`). When a demo template changes, copy it there too, and to the template engine's `src/test/resources/templates`: its tests (`All7`) use the same report.
 
-**The schema** (`schema/report-definition.schema.json`) must change with the definition format. `ReportDefinitionSchemaTest` fails if a key or choice is missing, or if the schema and the engine disagree about a mistake. In its patterns, write a backslash as `\x5C`: IntelliJ misreads an escaped one.
+**The schema** (`schema/report-definition.schema.json`) must change with the definition format. `ReportDefinitionSchemaTest` fails if a key or choice is missing, or if the schema and the engine disagree about a mistake. In its patterns, write a backslash as `\x5C`: IntelliJ misreads an escaped one. Declare each key once, in its block's `properties`, and write every rule between keys as `not` (no `if`/`then`/`else`, `oneOf` or `anyOf` outside a `not`): IntelliJ suggests keys and values from every branch, whatever the data. The test checks this too.
+
+**Temporary folders:** Windows sometimes holds a file a test has just written (a virus scanner, the search indexer), and the test's `@TempDir` folder cannot be deleted at once. `RetryingTempDirDeletion` (set in `src/test/resources/junit-platform.properties`) tries again for up to 10 seconds. If the folder is still held after that, it stays in the temp folder with a `[WARN]` line, and the test does not fail.
 
 **Extension points:**
 
