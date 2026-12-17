@@ -1061,7 +1061,7 @@ For any failed run, find its `trace.id` in the console or Control-M output, and 
 
 **Build and test:** `mvn -Pdemo package` runs every test against H2 in SQL Server mode. `mvn package` builds the jar for the servers, without H2.
 
-**Test data:** every test uses the QuickSolver All7 YTD report and its data: the `premium` and `surcharge` tables, the datasets `dwp`, `surcharge` and `totals`, and the parameters `REPORT_YEAR`, `REPORT_MONTH` and `YTD_START` to `YTD_THROUGH`. `EngineFixture` sets it up, with copies of the demo's templates in `src/test/resources/templates`. A test that needs a different template changes a cell of that copy (`templateCells`). When a demo template changes, copy it there too.
+**Test data:** every test uses the QuickSolver All7 YTD report and its data: the `premium` and `surcharge` tables, the datasets `dwp`, `surcharge` and `totals`, and the parameters `REPORT_YEAR`, `REPORT_MONTH` and `YTD_START` to `YTD_THROUGH`. `EngineFixture` sets it up, with copies of the demo's templates in `src/test/resources/templates`. A test that needs a different template changes a cell of that copy (`templateCells`). When a demo template changes, copy it there too, and to the template engine's `src/test/resources/templates`: its tests (`All7`) use the same report.
 
 **The schema** (`schema/report-definition.schema.json`) must change with the definition format. `ReportDefinitionSchemaTest` fails if a key or choice is missing, or if the schema and the engine disagree about a mistake. In its patterns, write a backslash as `\x5C`: IntelliJ misreads an escaped one.
 

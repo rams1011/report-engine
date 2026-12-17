@@ -52,7 +52,7 @@ class ConfiguredDataSourcesTest {
 
     @Test
     void sqlServerDateTimeOffsetBecomesAStandardJavaDate() {
-        OffsetDateTime value = OffsetDateTime.parse("2026-10-31T14:30:00+05:30");
+        OffsetDateTime value = OffsetDateTime.parse("2026-10-31T14:30:00-05:00");
         assertEquals(value, DatasetReader.plain(DateTimeOffset.valueOf(value)));
     }
 

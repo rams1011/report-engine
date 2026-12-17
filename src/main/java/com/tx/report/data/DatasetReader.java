@@ -52,7 +52,7 @@ public class DatasetReader {
     }
 
     /**
-     * @param what       for messages, such as {@code dataset sales}
+     * @param what       for messages, such as {@code dataset dwp}
      * @param datasource logical name of the database
      * @param file       the SQL file, with {@code :NAME} for each parameter; values are bound, never put into the text
      * @param values     typed parameter values by name

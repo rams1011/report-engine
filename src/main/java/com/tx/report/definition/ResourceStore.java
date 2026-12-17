@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 public interface ResourceStore {
 
     /**
-     * @param name as written in the definition, such as {@code sql/sales.sql}
+     * @param name as written in the definition, such as {@code sql/all7-dwp.sql}
      * @throws com.tx.report.run.ReportException with exit code 3 if there is no such resource
      */
     byte[] read(String name);

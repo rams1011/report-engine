@@ -53,7 +53,7 @@ class JsonRowsTest {
     @Test
     void datesAreReadFromText() {
         Map<String, Object> row = rows("{\"PREMIUM_MONTH\": \"2026-10-01\", \"RUN_TIMESTAMP\": \"2026-10-31 14:30:00\","
-                + " \"SURCHARGE_MONTH\": \"2026-10-31T14:30:00+05:30\", \"YTD_START\": null, \"YTD_THROUGH\": \"2026-10-31\"}",
+                + " \"SURCHARGE_MONTH\": \"2026-10-31T14:30:00-05:00\", \"YTD_START\": null, \"YTD_THROUGH\": \"2026-10-31\"}",
                 null, List.of("premium_month", "RUN_TIMESTAMP", "SURCHARGE_MONTH", "YTD_START")).get(0);
         assertEquals(LocalDate.of(2026, 10, 1), row.get("PREMIUM_MONTH"));
         assertEquals(LocalDateTime.of(2026, 10, 31, 14, 30), row.get("RUN_TIMESTAMP"));

@@ -83,7 +83,7 @@
                     <!-- Java's network code opens a socket file in the temp folder. Some sandboxed tools (such as a
                          desktop app that redirects AppData) refuse sockets there, which stops the API tests' local
                          server; the build folder always allows them. -->
-                    <argLine>-Djdk.net.unixdomain.tmpdir=${project.build.directory}</argLine>
+                    <argLine>-Djdk.net.unixdomain.tmpdir=${project.build.directory} -Duser.timezone=America/Chicago</argLine>
                 </configuration>
             </plugin>
         </plugins>

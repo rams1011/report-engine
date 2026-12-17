@@ -150,7 +150,7 @@ public record ReportDefinition(String reportId, String owner, String datasource,
     }
 
     /**
-     * @param fileName  pattern such as {@code sales_{REPORT_YEAR}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx}
+     * @param fileName  pattern such as {@code quicksolver_all7_ytd_{REPORT_YEAR}{REPORT_MONTH:00}.xlsx}
      * @param maxRows   the most rows all datasets together may have
      * @param whenEmpty what to do if no dataset has data
      * @param csv       how a CSV file is written; {@code null} if the definition does not say, which for a CSV file

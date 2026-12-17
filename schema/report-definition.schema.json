@@ -66,7 +66,7 @@
       "items": { "$ref": "#/definitions/parameter" }
     },
     "datasets": {
-      "description": "The report's queries by name, run in this order. The template uses the name: {{sales.AMOUNT}}.",
+      "description": "The report's queries by name, run in this order. The template uses the name: {{dwp.WRITTEN_PREMIUM}}.",
       "type": "object",
       "minProperties": 1,
       "propertyNames": { "$ref": "#/definitions/name" },
@@ -90,7 +90,7 @@
     },
 
     "sqlFile": {
-      "description": "SQL file, relative to this YAML file: sales.sql next to it, or ../sql/sales.sql in a folder beside it. It must stay in the vertical's folder, or for a shared report in the definitions folder. It must contain one SELECT query.",
+      "description": "SQL file, relative to this YAML file: all7-dwp.sql next to it, or ../sql/all7-dwp.sql in a folder beside it. It must stay in the vertical's folder, or for a shared report in the definitions folder. It must contain one SELECT query.",
       "type": "string",
       "pattern": "\\S"
     },
@@ -307,7 +307,7 @@
           }
         },
         "template": {
-          "description": "The template, relative to this YAML file: sales.xlsx next to it, or ../templates/sales.csv.tmpl in a folder beside it. It must stay in the vertical's folder, or for a shared report in the definitions folder. Required for EXCEL. Leave it out for CSV to write the report's one dataset as it is: a header with the query's columns, then a line per row.",
+          "description": "The template, relative to this YAML file: quicksolver-all7-ytd.xlsx next to it, or ../templates/quicksolver-all7-ytd.csv.tmpl in a folder beside it. It must stay in the vertical's folder, or for a shared report in the definitions folder. Required for EXCEL. Leave it out for CSV to write the report's one dataset as it is: a header with the query's columns, then a line per row.",
           "type": "string",
           "pattern": "\\S"
         },
@@ -315,7 +315,7 @@
           "description": "Name of the file, ending with .xlsx, or .csv for type CSV. {NAME} inserts a parameter, {REPORT_MONTH:00} adds leading zeros, and {RUN_TIMESTAMP:yyyyMMdd} formats a date.",
           "type": "string",
           "pattern": "^[^/\\x5C]+\\.(xlsx|csv)$",
-          "examples": ["sales_{REPORT_YEAR}Q{REPORT_QUARTER}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx"]
+          "examples": ["quicksolver_all7_ytd_{REPORT_YEAR}{REPORT_MONTH:00}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx"]
         },
         "maxRows": {
           "description": "The most rows all datasets may have together. With more, the run fails. 20000 if left out; at most 1048576 for Excel and 1000000 for CSV.",
