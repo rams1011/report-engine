@@ -60,7 +60,7 @@ class ConfiguredDataSourcesTest {
     void eachReportGetsItsOwnConnectionTimeout() {
         Duration longer = TestSettings.DATABASE.connectionTimeout().multipliedBy(2);
         ConfiguredDataSources dataSources = new ConfiguredDataSources(new EngineSettings(TestSettings.ENVIRONMENT, null,
-                Map.of(H2_NAME, new EngineSettings.Database(H2_URL, null, null)), Map.of(), Map.of(), TestSettings.DATABASE, Map.of()));
+                Map.of(H2_NAME, new EngineSettings.Database(H2_URL, null, null)), Map.of(), List.of(), Map.of(), TestSettings.DATABASE, Map.of()));
         try {
             HikariDataSource standard = (HikariDataSource) dataSources.get(H2_NAME, report(DatabaseSettings.NONE));
             HikariDataSource own = (HikariDataSource) dataSources.get(H2_NAME,

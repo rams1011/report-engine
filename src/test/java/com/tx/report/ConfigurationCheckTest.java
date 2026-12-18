@@ -73,7 +73,7 @@ class ConfigurationCheckTest extends EngineFixture {
             "type: EXCEL            | 'type: EXCEL\n  maxRows: 0'                | output.maxRows must be from 1 to 1048576",
             "type: EXCEL            | 'type: EXCEL\n  whenEmpty: STOP'           | output.whenEmpty 'STOP' is not known; use one of PRODUCE, SKIP, FAIL",
             "target: FINANCE_REPORTS   | target: OTHER                                 | This environment has no destination OTHER; its settings contain [FINANCE_REPORTS]",
-            "target: FINANCE_REPORTS   | path: x                                       | destination.target is missing",
+            "target: FINANCE_REPORTS   | path: x                                       | destination needs a target",
             "target: FINANCE_REPORTS   | 'target: FINANCE_REPORTS, path: ../x'         | destination.path: '..' is not a folder name",
             "target: FINANCE_REPORTS   | 'target: FINANCE_REPORTS, path: \"a/{B}\"'    | destination.path: {B} is not a parameter",
             "max: 2100                 | 'max: 2100, sensitive: true'                  | YTD_START: uses REPORT_YEAR, which is sensitive",

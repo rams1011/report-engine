@@ -3,10 +3,12 @@ package com.tx.report.definition;
 import com.tx.report.DatabaseSettings;
 import com.tx.report.data.ApiPath;
 import com.tx.report.definition.ReportDefinition.Dataset;
+import com.tx.report.definition.ReportDefinition.Destination;
 import com.tx.report.definition.ReportDefinition.Output;
 import com.tx.report.definition.ReportDefinition.OutputType;
 import com.tx.report.definition.ReportDefinition.Parameter;
 import com.tx.report.definition.ReportDefinition.TextFormats;
+import com.tx.report.output.DestinationFolder;
 import com.tx.report.output.FileNamePattern;
 import com.tx.report.output.FolderPattern;
 import com.tx.report.output.csv.CsvTemplateNames;
@@ -120,15 +122,33 @@ public class DefinitionValidator {
         } else {
             checkOutput(report, parameters, problems);
         }
-        if (report.destination() == null || isBlank(report.destination().target())) {
-            problems.add("destination.target is missing; it names the folder for the report's file");
-        } else {
-            for (String problem : new FolderPattern(report.destination().path()).problems(parameters)) {
-                problems.add("destination.path: " + problem);
-            }
-        }
+        checkDestination(report.destination(), ReportDefinition.nameParameters(parameters), problems);
         if (!problems.isEmpty()) {
             throw ReportException.invalid("The definition of " + requestedId + " has problems", problems);
+        }
+    }
+
+    /** Checks that the destination has either a target, with an optional path, or a complete folder of its own. */
+    private static void checkDestination(Destination destination, Map<String, Parameter> names, List<String> problems) {
+        boolean target = destination != null && !isBlank(destination.target());
+        boolean folder = destination != null && !isBlank(destination.folder());
+        if (target && folder) {
+            problems.add("destination has both target and folder; use target for a folder of the environment's settings,"
+                    + " or folder for a complete folder of the report's own");
+        } else if (folder) {
+            if (!isBlank(destination.path())) {
+                problems.add("destination.path can't be used with destination.folder; put those folders in destination.folder");
+            }
+            for (String problem : new DestinationFolder(destination.folder()).problems(names)) {
+                problems.add("destination.folder: " + problem);
+            }
+        } else if (target) {
+            for (String problem : new FolderPattern(destination.path()).problems(names)) {
+                problems.add("destination.path: " + problem);
+            }
+        } else {
+            problems.add("destination needs a target (a folder of the environment's settings) or a folder (a complete"
+                    + " folder of the report's own)");
         }
     }
 
@@ -325,7 +345,7 @@ public class DefinitionValidator {
         if (isBlank(output.fileName())) {
             problems.add("output.fileName is missing");
         } else {
-            for (String problem : new FileNamePattern(output.fileName()).problems(parameters)) {
+            for (String problem : new FileNamePattern(output.fileName()).problems(ReportDefinition.nameParameters(parameters))) {
                 problems.add("output.fileName: " + problem);
             }
             if (!output.fileName().endsWith(extension)) {

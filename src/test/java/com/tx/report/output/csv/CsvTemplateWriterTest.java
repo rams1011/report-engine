@@ -138,7 +138,7 @@ class CsvTemplateWriterTest {
                 new ReportDefinition.Output(ReportDefinition.OutputType.CSV, "t.csv.tmpl", "quicksolver_all7_ytd.csv", 100,
                         ReportDefinition.WhenEmpty.PRODUCE, new ReportDefinition.TextFormats("dd.MM.yyyy", "yyyy-MM-dd HH:mm:ss",
                         "HH:mm:ss"), csv),
-                new ReportDefinition.Destination("FINANCE_REPORTS", null));
+                new ReportDefinition.Destination("FINANCE_REPORTS", null, null));
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         new CsvTemplateWriter(name -> template.getBytes(StandardCharsets.UTF_8))
                 .write(report, new HashMap<>(parameters), datasets, out);

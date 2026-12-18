@@ -111,7 +111,7 @@ class DatabaseLoginTest extends EngineFixture {
 
     /** Returns settings with only this database. */
     private static EngineSettings settingsWith(EngineSettings.Database database) {
-        return new EngineSettings(TestSettings.ENVIRONMENT, null, Map.of(POLICY_DB, database), Map.of(), Map.of(),
+        return new EngineSettings(TestSettings.ENVIRONMENT, null, Map.of(POLICY_DB, database), Map.of(), List.of(), Map.of(),
                 TestSettings.DATABASE, Map.of());
     }
 

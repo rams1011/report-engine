@@ -350,7 +350,7 @@
           "pattern": "\\S"
         },
         "fileName": {
-          "description": "Name of the file, ending with .xlsx, or .csv for type CSV. {NAME} inserts a parameter, {REPORT_MONTH:00} adds leading zeros, and {RUN_TIMESTAMP:yyyyMMdd} formats a date.",
+          "description": "Name of the file, ending with .xlsx, or .csv for type CSV. {NAME} inserts a parameter, {REPORT_MONTH:00} adds leading zeros, and {RUN_TIMESTAMP:yyyyMMdd} formats a date. {REPORT_ENV} inserts the environment, such as uat.",
           "type": "string",
           "pattern": "^[^/\\x5C]+\\.(xlsx|csv)$",
           "examples": ["quicksolver_all7_ytd_{REPORT_YEAR}{REPORT_MONTH:00}_{RUN_TIMESTAMP:yyyyMMddHHmmss}.xlsx"]
@@ -387,18 +387,29 @@
     },
 
     "destination": {
-      "description": "Where the file goes.",
+      "description": "Where the file goes: target (with an optional path) for a folder of the environment's settings, or folder for a complete folder of the report's own.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["target"],
+      "$comment": "Written as 'not' rules, not oneOf: IntelliJ suggests keys from every branch.",
+      "allOf": [
+        { "not": { "required": ["target", "folder"] } },
+        { "not": { "required": ["folder", "path"] } },
+        { "not": { "not": { "anyOf": [ { "required": ["target"] }, { "required": ["folder"] } ] } } }
+      ],
       "properties": {
         "target": {
-          "description": "A name from report.destinations in the environment's settings, such as FINANCE_REPORTS.",
+          "description": "A name from report.destinations in the environment's settings, such as FINANCE_REPORTS. Not with folder.",
           "type": "string",
           "pattern": "\\S"
         },
+        "folder": {
+          "description": "A complete folder of the report's own, used instead of target: D:/reports/... or //server/share/..., with {NAME} for parameters. {REPORT_ENV} gives the environment, such as uat, so one definition works in every environment. Must be below one of report.allowed-folders, if the environment sets them.",
+          "type": "string",
+          "pattern": "^([A-Za-z]:[/\\x5C]|[/\\x5C]{2}([^/\\x5C{}]|[{]REPORT_ENV[}])+[/\\x5C]([^/\\x5C{}]|[{]REPORT_ENV[}])+([/\\x5C]|$))",
+          "examples": ["//fileserver/reports/{REPORT_ENV}/finance/all7/{REPORT_YEAR}"]
+        },
         "path": {
-          "description": "Folders below the destination, such as all7/{REPORT_YEAR}. Without .. and without / at the start or end.",
+          "description": "Folders below the destination's target, such as all7/{REPORT_YEAR}. Not with folder. Without .. and without / at the start or end.",
           "type": "string",
           "pattern": "^[^/\\x5C:]*[^/\\x5C:. ]([/\\x5C][^/\\x5C:]*[^/\\x5C:. ])*$"
         }

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -37,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -78,6 +80,7 @@ class ReportDefinitionSchemaTest {
               textFormats: { date: MM/dd/yyyy, dateTime: "MM/dd/yyyy HH:mm:ss", time: "HH:mm" }
             destination: { target: FINANCE_REPORTS, path: "all7/{REPORT_YEAR}" }
             """;
+    private static final String DESTINATION = "destination: { target: FINANCE_REPORTS, path: \"all7/{REPORT_YEAR}\" }";
 
     @TempDir
     Path folder;
@@ -95,6 +98,33 @@ class ReportDefinitionSchemaTest {
     void bothAcceptACorrectDefinition() {
         assertEquals(List.of(), schema.validate(DEFINITION, InputFormat.YAML));
         assertDoesNotThrow(() -> engineCheck(DEFINITION));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"//fileserver/reports/{REPORT_ENV}/all7/{REPORT_YEAR}", "D:/reports/uat/all7",
+            "//reports-{REPORT_ENV}/finance"})
+    void bothAcceptAFolderOfTheReportsOwn(String folder) throws Exception {
+        String definition = DEFINITION.replace(DESTINATION, "destination: { folder: \"" + folder + "\" }")
+                .replace("fileName: \"quicksolver", "fileName: \"{REPORT_ENV}_quicksolver");
+        assertEquals(List.of(), schema.validate(definition, InputFormat.YAML));
+        ReportDefinition.Destination destination = engineCheck(definition).destination();
+        assertEquals(folder, destination.folder());
+        assertNull(destination.target());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{ target: FINANCE_REPORTS, folder: \"D:/reports\" }",
+            "{ folder: \"D:/reports\", path: \"all7\" }",
+            "{ folder: \"reports/{REPORT_YEAR}\" }",
+            "{ folder: \"//{REPORT_YEAR}/share\" }",
+            "{ folder: \"D:\" }",
+            "{ path: \"all7\" }",
+            "{ }"})
+    void bothRefuseTheSameDestinationMistakes(String mistake) {
+        String definition = DEFINITION.replace(DESTINATION, "destination: " + mistake);
+        assertFalse(schema.validate(definition, InputFormat.YAML).isEmpty(), "the schema accepts it");
+        assertThrows(ReportException.class, () -> engineCheck(definition), "the engine accepts it");
     }
 
     @Test

@@ -115,7 +115,7 @@ public class ReportRunner {
         validator.validate(commandLine.reportId(), report);
         log.info("Inputs: {}", ParameterLog.inputs(report, commandLine.inputs()));
         // Every name is looked up before the first query runs, which may be a lookup.
-        destinations.require(report.destination().target());
+        destinations.require(report.destination());
         report.datasources().forEach(name -> dataSources.get(name, report));
         report.apis().forEach(apiDatasets::api);
         Map<String, Object> values = parameters.resolve(report, commandLine.inputs(),
@@ -123,7 +123,7 @@ public class ReportRunner {
         log.info("Parameters:{}", values.isEmpty() ? " none" : ParameterLog.all(report, values));
         try {
             return new Prepared(report, values, destinations.folder(report.destination(), values),
-                    new FileNamePattern(report.output().fileName()).fill(values));
+                    new FileNamePattern(report.output().fileName()).fill(destinations.nameValues(values)));
         } catch (IllegalArgumentException invalid) {
             throw ReportException.invalid(invalid.getMessage());
         }
@@ -177,9 +177,11 @@ public class ReportRunner {
         long started = System.nanoTime();
         ReportWriter writer = ReportWriter.of(writers, run.report().output().type());
         String template = run.report().output().template();
-        log.info("Writing {} {} to destination {} ({})", run.fileName(), template != null ? "from template " + template
+        ReportDefinition.Destination destination = run.report().destination();
+        log.info("Writing {} {} to {}", run.fileName(), template != null ? "from template " + template
                         : "with the columns of dataset " + run.report().datasets().get(0).name() + ", without a template",
-                run.report().destination().target(), run.folder());
+                destination.folder() != null ? "folder " + run.folder()
+                        : "destination " + destination.target() + " (" + run.folder() + ")");
         Path file = destinations.write(run.folder(), run.fileName(), out -> writer.write(run.report(), run.values(), data, out));
         log.info("File written in {} s, {} KB", RunLog.seconds(started), (file.toFile().length() + BYTES_PER_KB - 1) / BYTES_PER_KB);
         return file;

@@ -104,7 +104,7 @@ public class ConfigurationCheck {
             checkServerValues(report, problems);
             checkConnections(report, connections, problems);
             checkApis(report, problems);
-            folders.computeIfAbsent(report.destination().target(), this::checkFolder).ifPresent(problems::add);
+            checkFolder(report.destination(), folders).ifPresent(problems::add);
             checkTemplate(report, problems);
         } catch (ReportException invalid) {
             problems.add(invalid.getMessage());
@@ -154,13 +154,19 @@ public class ConfigurationCheck {
         }
     }
 
-    /** Checks that files can be created in a destination; returns the problem, if any. */
-    private Optional<String> checkFolder(String target) {
+    /** Checks that files can be created in a destination, trying each folder only once; returns the problem, if any. */
+    private Optional<String> checkFolder(ReportDefinition.Destination destination, Map<String, Optional<String>> folders) {
         try {
-            destinations.checkWritable(target);
-            return Optional.empty();
-        } catch (ReportException unusable) {
-            return Optional.of(unusable.getMessage());
+            return folders.computeIfAbsent(destinations.describe(destination), key -> {
+                try {
+                    destinations.checkWritable(destination);
+                    return Optional.empty();
+                } catch (ReportException unusable) {
+                    return Optional.of(unusable.getMessage());
+                }
+            });
+        } catch (ReportException notAllowed) {
+            return Optional.of(notAllowed.getMessage());
         }
     }
 

@@ -25,13 +25,15 @@ import java.util.regex.Pattern;
  * @param definitionsFolder holds the report files, their SQL and templates, in folders of any depth, when these are files
  * @param datasources       real databases by the logical names that report definitions use
  * @param destinations      real folders by the logical names that report definitions use
+ * @param allowedFolders    the folders, with everything below them, that a definition's own {@code destination.folder}
+ *                          may name; empty for any folder
  * @param parameters        values of {@code environment} parameters by name
  * @param database          how every report uses its databases, unless its own {@code database:} block says otherwise
  * @param apis              web APIs by the logical names that report definitions use
  */
 @ConfigurationProperties("report")
 public record EngineSettings(String env, Path definitionsFolder, Map<String, Database> datasources,
-                             Map<String, Destination> destinations, Map<String, String> parameters,
+                             Map<String, Destination> destinations, List<String> allowedFolders, Map<String, String> parameters,
                              DatabaseSettings database, Map<String, Api> apis) {
 
     private static final String DATABASE = "report.database.";
@@ -59,11 +61,15 @@ public record EngineSettings(String env, Path definitionsFolder, Map<String, Dat
         }
         datasources = datasources == null ? Map.of() : Map.copyOf(datasources);
         destinations = destinations == null ? Map.of() : Map.copyOf(destinations);
+        allowedFolders = allowedFolders == null ? List.of() : List.copyOf(allowedFolders);
         parameters = parameters == null ? Map.of() : Map.copyOf(parameters);
         apis = apis == null ? Map.of() : Map.copyOf(apis);
         apis.forEach((name, api) -> api.check("report.apis." + name));
         datasources.forEach((name, source) -> source.check("report.datasources." + name));
         destinations.forEach((name, destination) -> destination.check("report.destinations." + name + ".folder"));
+        for (int i = 0; i < allowedFolders.size(); i++) {
+            new Destination(allowedFolders.get(i)).check("report.allowed-folders[" + i + "]");
+        }
     }
 
     /**

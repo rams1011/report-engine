@@ -9,3 +9,6 @@ report:
   destinations:                 # complete paths: D:/folder or //server/share/folder
     DIA_REPORTS:     { folder: "D:/reports/prod/dia" }
     FINANCE_REPORTS: { folder: "D:/reports/prod/finance" }
+  # Optional: the only folders a definition's own destination.folder may be below. Leave out to allow any folder.
+  # allowed-folders:
+  #   - "D:/reports/prod"

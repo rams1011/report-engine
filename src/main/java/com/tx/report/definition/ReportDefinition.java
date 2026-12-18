@@ -8,9 +8,11 @@ import java.math.BigDecimal;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -34,6 +36,9 @@ public record ReportDefinition(String reportId, String owner, String datasource,
     /** The parameter every report has without declaring it. */
     public static final String REPORT_ID = "REPORT_ID";
 
+    /** The environment's name, which file and folder names may use as {@code {REPORT_ENV}}. */
+    public static final String REPORT_ENV = "REPORT_ENV";
+
     /** Returns the parameters every report has, then the declared ones. */
     public List<Parameter> allParameters() {
         List<Parameter> all = new ArrayList<>();
@@ -41,6 +46,19 @@ public record ReportDefinition(String reportId, String owner, String datasource,
                 null, false, null, reportId, false, null, null, null));
         all.addAll(parameters);
         return all;
+    }
+
+    /**
+     * Returns the parameters that file and folder names may use: every parameter of the report and {@code REPORT_ENV}.
+     *
+     * @param parameters the report's parameters by name, REPORT_ID included
+     * @return the names' parameters by name
+     */
+    public static Map<String, Parameter> nameParameters(Map<String, Parameter> parameters) {
+        Map<String, Parameter> names = new LinkedHashMap<>(parameters);
+        names.put(REPORT_ENV, new Parameter(REPORT_ENV, ParameterType.STRING, ParameterSource.FIXED, false, false, null, null,
+                List.of(), null, false, null, null, false, null, null, null));
+        return names;
     }
 
     /** Finds a parameter by name, REPORT_ID included. */
@@ -277,12 +295,14 @@ public record ReportDefinition(String reportId, String owner, String datasource,
     }
 
     /**
-     * Where a report's file goes.
+     * Where a report's file goes: a folder of the environment's settings, or a complete folder of the report's own.
      *
-     * @param target logical name of the folder, resolved by each environment's settings
+     * @param target logical name of the folder, resolved by each environment's settings; {@code null} with {@code folder}
      * @param path   folders below it, such as {@code all7/{REPORT_YEAR}}; {@code null} for none
+     * @param folder the complete folder, such as {@code //server/reports/{REPORT_ENV}/all7}; {@code null} with
+     *               {@code target}
      */
-    public record Destination(String target, String path) {
+    public record Destination(String target, String path, String folder) {
     }
 
     /** The kinds of file a report can write. */

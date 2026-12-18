@@ -132,7 +132,7 @@ Each further folder level adds one `../`.
 | 4 | **Write the SQL**, usually in `sql\`, and try it on the database with sample values. Give every column a name with `AS` | [Section 7](#7-queries) |
 | 5 | **Design the template** in Excel, usually in `templates\` | [Section 8](#8-the-excel-template) |
 | 6 | **Write the definition** in `<REPORT_ID>.yaml`, usually in `reports\`, with the schema line first | [Section 5](#5-the-report-definition) |
-| 7 | **Add names to the environments**: databases, destination folders and `environment` values, in each `config\application-<env>.yaml` | [Section 11](#11-environments) |
+| 7 | **Add names to the environments**: databases, destination folders (unless the report names its own `folder`) and `environment` values, in each `config\application-<env>.yaml` | [Section 11](#11-environments) |
 | 8 | **Check:** no marks in IntelliJ, then `--CHECK_CONFIG=true --REPORT_ID=<REPORT_ID>` | [Section 12](#12-check-your-work) |
 | 9 | **Run it** on your PC or in dev, with typical values and with values that give no data, and compare the file with the agreed layout | [Section 13](#13-run-a-report) |
 | 10 | **Open a pull request.** The dev lead reviews the YAML, the SQL and the template | |
@@ -295,8 +295,9 @@ For a month without surcharges, row 14's message is shown instead of the surchar
 
 | Key | Required | Meaning |
 |---|---|---|
-| `target` | yes | a destination name from the environment's settings, such as `FINANCE_REPORTS` |
-| `path` | | folders below it, such as `all7/{REPORT_YEAR}` |
+| `target` | `target` or `folder` | a destination name from the environment's settings, such as `FINANCE_REPORTS` |
+| `path` | | with `target`: folders below it, such as `all7/{REPORT_YEAR}` |
+| `folder` | `target` or `folder` | a complete folder of the report's own, such as `//fileserver/reports/{REPORT_ENV}/all7` |
 
 **Names** of parameters and datasets use letters, digits and `_`, don't start with a digit, and are each used once; case doesn't matter. `REPORT_ID`, `CONTROLM_ORDER_ID`, `CHECK_CONFIG` and `REPORT_ENV` are reserved for the engine.
 
@@ -312,7 +313,7 @@ A parameter is a named value that queries, the template, the file name and the f
 |---|---|
 | SQL | `:REPORT_YEAR` |
 | Excel template | `{{REPORT_YEAR}}` |
-| `fileName`, `destination.path` | `{REPORT_YEAR}` |
+| `fileName`, `destination.path`, `destination.folder` | `{REPORT_YEAR}` |
 | a `derived` expression | `REPORT_YEAR` |
 
 Every parameter has a `name`, a `type` and a `source`. They're **resolved from top to bottom**, so a parameter can only use the parameters above it.
@@ -740,10 +741,21 @@ destination: { target: FINANCE_REPORTS, path: "all7/{REPORT_YEAR}" }
 | `{REPORT_MONTH:00}` | a number with leading zeros: `04`, so `202604` sorts before `202610` |
 | `{RUN_TIMESTAMP:yyyyMMdd}` | a date with a Java pattern; a date-time is `yyyyMMddHHmmss` without one |
 | `{REPORT_ID}` | the report ID |
+| `{REPORT_ENV}` | the environment, such as `uat` |
 
 - `fileName` ends with `.xlsx`, or `.csv` for a CSV file, and has no folders. Sensitive parameters and parameters with several values can't be used; for a list, derive a text with `join(STATES, '-')`.
 - `target` names a destination folder in the environment's settings. Each report can have its own.
 - `path` adds folders below it. Missing folders are created. A path can't leave its destination: `..` is refused.
+- Instead of `target`, a report can name its own complete folder, so a new report or path needs no change to the environments' settings:
+
+  ```yaml
+  destination: { folder: "//fileserver/reports/{REPORT_ENV}/finance/all7/{REPORT_YEAR}" }
+  ```
+
+  - Use `{REPORT_ENV}`: the same definition runs in every environment, and without it UAT would write into production's folder. It may also be part of the server or share, as in `//reports-{REPORT_ENV}/finance`.
+  - The folder starts with a complete path, `D:/...` or `//server/share/...`, before its first other parameter. The same rules as `path` hold after it: missing folders are created, and `..` is refused.
+  - Use `target` or `folder`, not both, and `path` only with `target`.
+  - An environment can limit where definitions write with `allowed-folders` ([Section 11](#11-environments)). `--CHECK_CONFIG=true` checks the folder's fixed start (up to its first parameter other than `{REPORT_ENV}`): that it is allowed and that files can be created there.
 - A value that can't be part of a Windows name, such as one containing `\`, `/` or `:`, stops the run with exit code 3, and so does a parameter without a value.
 - A file with the same name is replaced, so a rerun corrects a report. Add `{RUN_TIMESTAMP:...}` to keep every run's file instead.
 
@@ -810,11 +822,14 @@ report:
   destinations:                       # complete paths; also //server/share/folder
     FINANCE_REPORTS: { folder: "//fileserver/reports/uat/finance" }
     CLAIMS_REPORTS:  { folder: "D:/reports/uat/claims" }
+  allowed-folders:                    # optional: the only folders a definition's own destination.folder may be below
+    - "//fileserver/reports/uat"
   parameters:                         # values of "environment" parameters
     REGION_CODE: "007"
 ```
 
 - `${report.home}` stands for the engine's folder, the one with `config` and `logs`.
+- **`allowed-folders`** limits the folders that definitions name themselves (`destination.folder`, [Section 9](#9-file-name-and-destination)): a report's folder must be below one of them, or the definition check and `--CHECK_CONFIG=true` fail with exit code 3. Each is a complete path. Leave it out, or empty, to allow any folder. Without it, a definition from any team's repository can write wherever the engine's account may, and replace a file of the same name there, so set it at least in production. A new report under a listed folder needs no change here.
 - **Database settings** have built-in defaults, which every report uses unless its own `database:` block changes them ([Section 7.4](#74-database-settings)). An environment can change the defaults:
 
   ```yaml
@@ -877,7 +892,7 @@ On a shared server, dev and UAT use the same `definitions` folder, so a changed 
 | Check | Finds | When |
 |---|---|---|
 | **IntelliJ** (the schema) | unknown or misspelt keys, missing keys, wrong values, keys that don't belong to a parameter's source or type | while you type |
-| **`--CHECK_CONFIG=true`** | everything else in the definition: SQL files, templates, parameter names in SQL and templates, the order of parameters, the environment's values, the connection to each database, write access to each destination | before every pull request, and after every deployment |
+| **`--CHECK_CONFIG=true`** | everything else in the definition: SQL files, templates, parameter names in SQL and templates, the order of parameters, the environment's values, the connection to each database, write access to each destination, and that a report's own folder is allowed | before every pull request, and after every deployment |
 | **A run** | everything that needs data: wrong tables and columns, row counts, names inside repeated template rows | on your PC and in dev |
 
 ```bat

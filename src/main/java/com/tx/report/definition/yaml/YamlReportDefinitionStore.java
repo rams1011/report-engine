@@ -246,7 +246,8 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
                     database.overriddenBy(report.database == null ? DatabaseSettings.NONE : report.database.settings()),
                     List.copyOf(parameters), List.copyOf(datasets), output,
                     report.destination == null ? null
-                            : new ReportDefinition.Destination(report.destination.target, report.destination.path));
+                            : new ReportDefinition.Destination(report.destination.target, report.destination.path,
+                            report.destination.folder));
         }
 
         /** Returns the CSV settings with the defaults filled in; {@code null} when there are none. */
@@ -333,7 +334,7 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
     }
 
     /** The {@code destination:} block. */
-    record Destination(String target, String path) {
+    record Destination(String target, String path, String folder) {
     }
 
     /** The {@code output.textFormats:} block. */

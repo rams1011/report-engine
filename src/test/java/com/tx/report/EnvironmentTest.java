@@ -107,4 +107,55 @@ class EnvironmentTest extends EngineFixture {
         TestSettings.withDestinations("uat", Map.of("FINANCE", share));
         assertEquals(Path.of("\\\\files\\finance\\uat"), share.path());
     }
+
+    @Test
+    void aReportCanNameItsOwnFolderForEveryEnvironment(CapturedOutput console) throws Exception {
+        // The same definition in every environment: {REPORT_ENV} keeps their files apart, and no settings name the folder.
+        writeReport(ALL7_YTD, ownFolder("{REPORT_ENV}/all7/{REPORT_YEAR}")
+                .replace("fileName: \"quicksolver", "fileName: \"{REPORT_ENV}_quicksolver"));
+        for (String environment : List.of(ONE, TWO)) {
+            environment(environment, "${report.home}/" + environment);
+            serverEnvironment(environment);
+            assertExit(SUCCESS, runAll7());
+            assertEquals(List.of(environment + "_" + ALL7_FILE), files("reports/" + environment + "/all7/2026"));
+            assertEquals(List.of(), files(environment));
+        }
+        assertOut(console, "to folder " + home.resolve("reports/two/all7/2026"));
+    }
+
+    @Test
+    void anEnvironmentCanLimitTheFoldersADefinitionNames(CapturedOutput console) throws Exception {
+        writeReport(ALL7_YTD, ownFolder("{REPORT_ENV}/all7"));
+        for (String environment : List.of(ONE, TWO)) {
+            write("config/application-" + environment + ".yaml",
+                    "report:\n  allowed-folders: [ \"D:/elsewhere\", \"${report.home}/reports/one\" ]\n");
+        }
+        serverEnvironment(ONE);
+        assertExit(SUCCESS, checkConfig());
+        assertExit(SUCCESS, runAll7());
+        assertEquals(List.of(ALL7_FILE), files("reports/one/all7"));
+
+        serverEnvironment(TWO);
+        String notAllowed = "destination.folder " + home.resolve("reports/two/all7")
+                + " is not below a folder of report.allowed-folders in environment two";
+        assertExit(INVALID, checkConfig());
+        assertOut(console, notAllowed);
+        assertExit(INVALID, runAll7());
+        assertConsole(console, notAllowed);
+        assertEquals(List.of(), files("reports/two"));
+    }
+
+    @Test
+    void withoutAllowedFoldersADefinitionMayNameAnyFolder() throws Exception {
+        writeReport(ALL7_YTD, ownFolder("anywhere"));
+        assertExit(SUCCESS, checkConfig());
+        assertExit(SUCCESS, runAll7());
+        assertEquals(List.of(ALL7_FILE), files("reports/anywhere"));
+    }
+
+    /** Returns the fixture's definition with a complete folder of its own below {@code reports} in the home folder. */
+    private String ownFolder(String below) {
+        String reports = home.resolve("reports").toString().replace('\\', '/');
+        return DEFINITION.replace("{ target: FINANCE_REPORTS }", "{ folder: \"" + reports + "/" + below + "\" }");
+    }
 }
