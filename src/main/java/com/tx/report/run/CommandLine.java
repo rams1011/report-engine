@@ -17,20 +17,22 @@ import static com.tx.report.Text.blankToNull;
  * @param reportId        the report to run or check, or {@code null} to check every report
  * @param controlMOrderId Control-M's order ID, for the log; may be {@code null}
  * @param environment     the environment this job is for, or {@code null} to leave that to the server
+ * @param home            the engine's home folder for this job, or {@code null} to leave that to the server
  * @param checkConfig     {@code true} to check definitions instead of producing a report
  * @param inputs          the report's input values by name
  * @param problems        what is wrong with the arguments
  */
-public record CommandLine(String reportId, String controlMOrderId, String environment, boolean checkConfig,
-                          Map<String, String> inputs, List<String> problems) {
+public record CommandLine(String reportId, String controlMOrderId, String environment, String home,
+                          boolean checkConfig, Map<String, String> inputs, List<String> problems) {
 
     private static final String REPORT_ID = "REPORT_ID";
     private static final String CONTROLM_ORDER_ID = "CONTROLM_ORDER_ID";
     private static final String CHECK_CONFIG = "CHECK_CONFIG";
     private static final String REPORT_ENV = "REPORT_ENV";
+    private static final String REPORT_HOME = "REPORT_HOME";
 
     /** Names a report cannot use for its own parameters. */
-    public static final Set<String> RESERVED = Set.of(REPORT_ID, CONTROLM_ORDER_ID, CHECK_CONFIG, REPORT_ENV);
+    public static final Set<String> RESERVED = Set.of(REPORT_ID, CONTROLM_ORDER_ID, CHECK_CONFIG, REPORT_ENV, REPORT_HOME);
 
     /** Report IDs are used in file names and on every log line, so only these characters are allowed. */
     private static final Pattern VALID_ID = Pattern.compile("[A-Za-z0-9_-]{1,100}");
@@ -95,10 +97,11 @@ public record CommandLine(String reportId, String controlMOrderId, String enviro
             orderId = null;
         }
         String environment = blankToNull(values.remove(REPORT_ENV));
+        String home = blankToNull(values.remove(REPORT_HOME));
         if (checkConfig && !values.isEmpty()) {
             problems.add(CHECK_CONFIG + " does not use report parameters; remove " + String.join(", ", values.keySet()));
         }
-        return new CommandLine(reportId, orderId, environment, checkConfig,
+        return new CommandLine(reportId, orderId, environment, home, checkConfig,
                 Collections.unmodifiableMap(values), List.copyOf(problems));
     }
 }

@@ -81,7 +81,7 @@
       "description": "Letters, digits and _, not starting with a digit. Each name may be used only once.",
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-      "not": { "enum": ["REPORT_ID", "CONTROLM_ORDER_ID", "CHECK_CONFIG", "REPORT_ENV"] }
+      "not": { "enum": ["REPORT_ID", "CONTROLM_ORDER_ID", "CHECK_CONFIG", "REPORT_ENV", "REPORT_HOME"] }
     },
 
     "value": {

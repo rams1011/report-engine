@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import tools.jackson.databind.JsonNode;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -83,6 +84,34 @@ class EnvironmentTest extends EngineFixture {
         serverEnvironment("");
         assertExit(SUCCESS, checkConfig("--REPORT_ENV=" + ONE));
         assertOut(console, "Checking the configuration of environment one");
+    }
+
+    @Test
+    void aJobCanChooseTheHomeFolder(CapturedOutput console) throws Exception {
+        // The server's home has no settings at all, so everything must come from the job's.
+        Path server = Files.createDirectory(home.resolve("server home"));
+        System.setProperty(ReportEngineApplication.HOME_PROPERTY, server.toString());
+        assertExit(SUCCESS, checkConfig("--REPORT_HOME=" + home));
+        assertExit(SUCCESS, runAll7("--REPORT_HOME=" + home));
+        assertEquals(List.of(ALL7_FILE), reports());
+        assertFalse(log().isEmpty());
+        assertFalse(Files.exists(server.resolve("logs")), console.getAll());
+    }
+
+    @Test
+    void anEmptyHomeFolderLeavesItToTheServer() throws Exception {
+        assertExit(SUCCESS, runAll7("--REPORT_HOME="));
+        assertEquals(List.of(ALL7_FILE), reports());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"config", "C:/no/such/folder", "C:/a|b"})
+    void aHomeFolderMustBeTheCompletePathOfAFolder(String folder, CapturedOutput console) throws Exception {
+        assertExit(INVALID, runAll7("--REPORT_HOME=" + folder));
+        String message = "REPORT_HOME is '" + folder + "'; it must be the complete path of an existing folder";
+        assertConsole(console, message);
+        assertTrue(log().get(0).at("/message").asString().contains(message), log().toString());
+        assertNoReport();
     }
 
     @Test

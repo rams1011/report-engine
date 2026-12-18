@@ -299,7 +299,7 @@ For a month without surcharges, row 14's message is shown instead of the surchar
 | `path` | | with `target`: folders below it, such as `all7/{REPORT_YEAR}` |
 | `folder` | `target` or `folder` | a complete folder of the report's own, such as `//fileserver/reports/{REPORT_ENV}/all7` |
 
-**Names** of parameters and datasets use letters, digits and `_`, don't start with a digit, and are each used once; case doesn't matter. `REPORT_ID`, `CONTROLM_ORDER_ID`, `CHECK_CONFIG` and `REPORT_ENV` are reserved for the engine.
+**Names** of parameters and datasets use letters, digits and `_`, don't start with a digit, and are each used once; case doesn't matter. `REPORT_ID`, `CONTROLM_ORDER_ID`, `CHECK_CONFIG`, `REPORT_ENV` and `REPORT_HOME` are reserved for the engine.
 
 The engine refuses unknown keys and keys written twice, so a misspelt key is never silently ignored.
 
@@ -919,6 +919,7 @@ run-report.bat --REPORT_ID=QSALL7 --REPORT_YEAR=2026 --REPORT_MONTH=10 --CONTROL
 | the report's `input` parameters | such as `--REPORT_YEAR=2026 --REPORT_MONTH=10`; a value with spaces needs quotes: `"--NAME=two words"` |
 | `--CONTROLM_ORDER_ID` | optional; written to every log line |
 | `--REPORT_ENV` | only on a server that runs several environments |
+| `--REPORT_HOME` | optional; the engine's home folder for this job, the one with `config` and `logs`: the complete path of an existing folder, without a `\` at the end. It wins over the variable `REPORT_HOME` |
 | `--CHECK_CONFIG=true` | check instead of producing a report |
 
 A name that isn't one of the report's inputs, or that is given twice, stops the run with exit code 3.
@@ -929,7 +930,7 @@ A name that isn't one of the report's inputs, or that is given twice, stops the 
 
 | Variable | Default |
 |---|---|
-| `REPORT_HOME` | the batch file's folder: the one with `config`, `definitions` and `logs` |
+| `REPORT_HOME` | the batch file's folder: the one with `config`, `definitions` and `logs`. A job can pass `--REPORT_HOME` instead |
 | `REPORT_JAR` | `report-engine.jar` next to the batch file |
 | `REPORT_JAVA_OPTS` | `-Xmx512m` |
 | `JAVA_HOME` | `java` from the path |
@@ -1046,6 +1047,7 @@ Report data isn't logged, and `sensitive` values are hidden. Only the JSON file 
 | A total is too small | Its range must include the template's repeating rows: `SUM(C8:C11)` for QSALL7's premium and surcharge rows |
 | `The query of ... failed: ...` | SQL Server's own message follows; run the logged SQL on the database with the logged values |
 | `REPORT_ENV is not set` | Set it on the server, or pass `--REPORT_ENV` on a shared server ([Section 11](#11-environments)) |
+| `REPORT_HOME is '...'; it must be the complete path of an existing folder` | The job's `--REPORT_HOME` is wrong, or the engine's account can't see that folder. This run's log is in the server's own home folder |
 | `the job asks for environment dev, but this server only runs uat` | The job's `--REPORT_ENV` differs from the server's |
 | `Failed to get driver instance for jdbcUrl=jdbc:h2...` in IntelliJ | Tick the Maven profile `demo` and reload Maven |
 | Too many rows, exit code 2 | Raise `maxRows` and the memory in `REPORT_JAVA_OPTS`, or narrow the query |

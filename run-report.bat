@@ -7,6 +7,7 @@ rem   REPORT_ENV        this server's environment: dev, uat or prod (settings: c
 rem                     On a server that runs several, leave it out and pass --REPORT_ENV=uat in each job.
 rem Optional ones:
 rem   REPORT_HOME       folder holding config\ and logs\   (default: this file's folder)
+rem                     A job can pass --REPORT_HOME=D:\report instead, which wins.
 rem   REPORT_JAR        the application                    (default: report-engine.jar next to this file)
 rem   REPORT_JAVA_OPTS  Java settings                      (default: -Xmx512m)
 setlocal DisableDelayedExpansion

@@ -17,6 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
@@ -25,6 +26,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /** The entry point: one process produces one report, or checks definitions, and returns an {@link ExitCode}. */
@@ -74,7 +76,9 @@ public class ReportEngineApplication {
         CommandLine commandLine = CommandLine.parse(args);
         // First of all, so that errors while Spring starts carry the IDs too.
         String traceId = RunLog.start(commandLine.reportId(), commandLine.controlMOrderId());
-        Path home = Path.of(System.getProperty(HOME_PROPERTY, ".")).toAbsolutePath().normalize();
+        // A job's wrong home folder is reported by start(); the log of that goes to the server's own.
+        Path home = jobHome(commandLine).orElseGet(
+                () -> Path.of(System.getProperty(HOME_PROPERTY, ".")).toAbsolutePath().normalize());
         // One file per run: several processes cannot safely write to the same one.
         String logName = commandLine.checkConfig() ? CHECK_LOG_NAME
                 : commandLine.reportId() == null ? UNKNOWN_LOG_NAME : commandLine.reportId();
@@ -95,6 +99,10 @@ public class ReportEngineApplication {
 
     /** Starts Spring with the environment's settings and the run's own log file. */
     private static ConfigurableApplicationContext start(Path home, Path logFile, CommandLine commandLine) {
+        if (commandLine.home() != null && jobHome(commandLine).isEmpty()) {
+            throw ReportException.invalid("REPORT_HOME is '" + commandLine.home() + "'; it must be the complete path of an"
+                    + " existing folder, the one with " + CONFIG_FOLDER);
+        }
         SpringApplication application = new SpringApplication(ReportEngineApplication.class);
         // Arguments are report parameters only; they must never change the engine's settings.
         application.setAddCommandLineProperties(false);
@@ -111,6 +119,16 @@ public class ReportEngineApplication {
                 "spring.config.location", "classpath:/,optional:file:" + folder + "/" + CONFIG_FOLDER + "/",
                 "logging.file.name", logFile.toString()));
         return application.run();
+    }
+
+    /** Returns the home folder the job passes, or empty when it passes none or not the complete path of a folder. */
+    private static Optional<Path> jobHome(CommandLine commandLine) {
+        try {
+            return Optional.ofNullable(commandLine.home()).map(Path::of)
+                    .filter(folder -> folder.isAbsolute() && Files.isDirectory(folder)).map(Path::normalize);
+        } catch (InvalidPathException invalid) {
+            return Optional.empty();
+        }
     }
 
     /**
