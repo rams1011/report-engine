@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -230,6 +231,16 @@ class ReportDefinitionSchemaTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"[\"PREMIUM_MONTH:dd/MM/yyyy\"]", "[PREMIUM_MONTH:dd/MM/yyyy]", "[\"PREMIUM_MONTH:MM/dd/yyyy hh:mm a\"]"})
+    void bothAcceptADateFieldWithItsPattern(String dates) throws Exception {
+        String definition = API_DEFINITION.replace("dates: [PREMIUM_MONTH]", "dates: " + dates);
+        assertNotEquals(API_DEFINITION, definition);
+        assertEquals(List.of(), schema.validate(definition, InputFormat.YAML));
+        String entry = engineCheck(definition).datasets().get(1).api().dates().get(0);
+        assertTrue(entry.startsWith("PREMIUM_MONTH:") && entry.length() > "PREMIUM_MONTH:".length(), entry);
+    }
+
+    @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "'path: \"/v1/all7/totals'           | 'path: \"v1/all7/totals'",
             "'path: \"/v1/all7/totals'           | 'path: \"//v1/all7/totals'",
@@ -239,6 +250,8 @@ class ReportDefinitionSchemaTest {
             "'totals: { api: POLICY_API, '        | 'totals: { '",
             "'rows: data.items'                   | 'rows: data..items'",
             "'dates: [PREMIUM_MONTH]'             | 'dates: [\"1st\"]'",
+            "'dates: [PREMIUM_MONTH]'             | 'dates: [\"PREMIUM_MONTH: \"]'",
+            "'dates: [PREMIUM_MONTH]'             | 'dates: [\"PREMIUM MONTH:dd/MM/yyyy\"]'",
             "'query: ../sql/ytd-start.sql, datasource: OTHER_DB' | 'query: ../sql/ytd-start.sql'",
             "'totals: { api: POLICY_API, path: \"/v1/all7/totals/{REPORT_YEAR}\", shape: row }' | 'totals: { query: ../sql/all7-dwp-totals.sql, shape: row }'"})
     void bothRefuseTheSameApiMistakes(String correct, String mistake) {
@@ -396,7 +409,12 @@ class ReportDefinitionSchemaTest {
         Files.writeString(folder.resolve("reports/QUICKSOLVER_ALL7_YTD.yaml"), definition);
         EngineSettings settings = TestSettings.settings(folder);
         ReportDefinition report = new YamlReportDefinitionStore(settings).load("QUICKSOLVER_ALL7_YTD");
-        new DefinitionValidator(name -> "SELECT 1 AS ONE".getBytes(StandardCharsets.UTF_8)).validate("QUICKSOLVER_ALL7_YTD", report);
+        byte[] template;
+        try (InputStream in = getClass().getResourceAsStream("/templates/quicksolver-all7-ytd.xlsx")) {
+            template = in.readAllBytes();
+        }
+        new DefinitionValidator(name -> name.endsWith(".xlsx") ? template : "SELECT 1 AS ONE".getBytes(StandardCharsets.UTF_8))
+                .validate("QUICKSOLVER_ALL7_YTD", report);
         return report;
     }
 

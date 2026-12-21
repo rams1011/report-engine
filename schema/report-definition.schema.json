@@ -287,9 +287,9 @@
           "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]*([.][A-Za-z_$][A-Za-z0-9_$-]*)*$"
         },
         "dates": {
-          "description": "With api: the fields whose text is a date or a date and time, such as [EFFECTIVE_DATE], so that formats such as {{EFFECTIVE_DATE:yyyyMMdd}} work on them.",
+          "description": "With api: the fields whose text is a date, a time or a date and time, so that the template gets real dates. A name alone reads ISO text such as 2026-10-31 or 2026-10-31T14:30:00; a name, a colon and a Java pattern reads the API's own format, such as \"PAID_ON:dd/MM/yyyy\". Example: [EFFECTIVE_DATE, \"PAID_ON:dd/MM/yyyy\"].",
           "type": "array",
-          "items": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]*$" }
+          "items": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]*(:\\s*\\S.*)?$" }
         },
         "datasource": {
           "description": "With query: the database, if it isn't the report's.",

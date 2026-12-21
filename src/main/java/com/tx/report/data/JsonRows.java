@@ -1,6 +1,5 @@
 package com.tx.report.data;
 
-import com.tx.template.data.TemplateDates;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -13,8 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.TreeMap;
 
 /**
  * Turns an API's JSON answer into rows: a list of objects gives one row each, one object gives one row and
@@ -36,7 +34,7 @@ final class JsonRows {
      *
      * @param body  the answer's bytes
      * @param rows  where the rows are, such as {@code data.items}; {@code null} for the whole answer
-     * @param dates fields whose text is read as a date or date-time
+     * @param dates fields whose text is read as a date, time or date-time: {@code NAME}, or {@code NAME:pattern}
      * @return the rows
      * @throws IllegalArgumentException with what is wrong with the answer
      */
@@ -51,8 +49,8 @@ final class JsonRows {
             throw new IllegalArgumentException("the answer is empty, not JSON");
         }
         JsonNode found = rows == null ? answer : at(answer, rows);
-        Set<String> dateFields = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        dateFields.addAll(dates);
+        Map<String, DateField> dateFields = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        dates.stream().map(DateField::of).forEach(field -> dateFields.put(field.name(), field));
         List<Map<String, Object>> result = new ArrayList<>();
         if (found.isNull()) {
             return result;
@@ -144,24 +142,25 @@ final class JsonRows {
     }
 
     /** Converts a JSON object to a row, reading date fields as dates. */
-    private static Map<String, Object> row(JsonNode object, Set<String> dates, int number) {
+    private static Map<String, Object> row(JsonNode object, Map<String, DateField> dates, int number) {
         Map<String, Object> row = new LinkedHashMap<>();
         for (Map.Entry<String, JsonNode> entry : object.properties()) {
             Object value = value(entry.getValue());
-            if (dates.contains(entry.getKey()) && value != null) {
-                value = date(entry.getKey(), value, number);
+            DateField date = dates.get(entry.getKey());
+            if (date != null && value != null) {
+                value = date(entry.getKey(), date, value, number);
             }
             row.put(entry.getKey(), value);
         }
         return row;
     }
 
-    /** Reads a date field's text as a date or date-time; fails when it is not one. */
-    private static Object date(String field, Object value, int number) {
-        Object date = value instanceof String text && !text.isBlank() ? TemplateDates.parse(text) : null;
+    /** Reads a date field's text as a date, time or date-time; fails when it is not one. */
+    private static Object date(String name, DateField field, Object value, int number) {
+        Object date = value instanceof String text && !text.isBlank() ? field.read(text) : null;
         if (date == null) {
-            throw new IllegalArgumentException("row " + number + ": " + field + " is '" + value
-                    + "', not a date such as 2026-10-31 or 2026-10-31T14:30:00 (dates: " + field + ")");
+            throw new IllegalArgumentException("row " + number + ": " + name + " is '" + value + "', not "
+                    + field.expected() + " (dates: " + field + ")");
         }
         return date;
     }

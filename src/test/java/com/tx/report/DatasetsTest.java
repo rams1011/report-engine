@@ -62,6 +62,21 @@ public class DatasetsTest extends EngineFixture {
     }
 
     @Test
+    void anExcelPlaceholderCanHaveItsOwnFormat() throws Exception {
+        templateCells("A2", "Through {{YTD_END:dd/MM/yyyy}}, total {{totals.WRITTEN_PREMIUM:#,##0.00}}");
+        assertExit(SUCCESS, runAll7());
+        assertEquals(List.of("Through 31/10/2026, total 230,000.50"), rows(ALL7_FILE).get(1));
+    }
+
+    @Test
+    void aFormatOnTextFailsTheRunWithItsCell(CapturedOutput console) throws Exception {
+        templateCells("A2", "Through {{YTD_THROUGH:0.00}}");
+        assertExit(REPORT_FAILURE, runAll7());
+        assertOut(console, "NewSolutionData!A2, {{YTD_THROUGH:0.00}}: a format is only for numbers and dates");
+        assertNoReport();
+    }
+
+    @Test
     void datasetsFromTwoDatabasesFormOneTable() throws Exception {
         assertExit(SUCCESS, runAll7());
         assertEquals(List.of("Total 230000.50"), rows(ALL7_FILE).get(1));

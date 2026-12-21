@@ -63,6 +63,19 @@ class JsonRowsTest {
     }
 
     @Test
+    void aDateFieldMayNameThePatternTheApiUses() {
+        List<Map<String, Object>> rows = rows("[{\"PREMIUM_MONTH\": \"31/10/2026\", \"RUN_TIMESTAMP\": \"10/31/2026 02:30 PM\"}]",
+                null, List.of("premium_month:dd/MM/yyyy", "RUN_TIMESTAMP:MM/dd/yyyy hh:mm a"));
+        assertEquals(LocalDate.of(2026, 10, 31), rows.get(0).get("PREMIUM_MONTH"));
+        assertEquals(LocalDateTime.of(2026, 10, 31, 14, 30), rows.get(0).get("RUN_TIMESTAMP"));
+
+        IllegalArgumentException wrong = assertThrows(IllegalArgumentException.class, () -> rows(
+                "[{\"PREMIUM_MONTH\": \"31/10/2026\"}, {\"PREMIUM_MONTH\": \"2026-11-30\"}]", null, List.of("PREMIUM_MONTH:dd/MM/yyyy")));
+        assertEquals("row 2: PREMIUM_MONTH is '2026-11-30', not a date in the pattern dd/MM/yyyy (dates: PREMIUM_MONTH:dd/MM/yyyy)",
+                wrong.getMessage());
+    }
+
+    @Test
     void aFieldOtherRowsHaveIsNull() {
         List<Map<String, Object>> rows = rows("[{\"WRITTEN_PREMIUM\": 1, \"PREMIUM_MONTH\": \"2026-10-01\"},"
                 + " {\"written_premium\": 3}, {\"SURCHARGE_AMT\": 4}]", null, List.of("PREMIUM_MONTH"));

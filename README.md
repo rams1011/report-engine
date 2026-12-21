@@ -542,7 +542,7 @@ datasets:
 | `api` | | an API name from the environment's settings, such as `POLICY_API` ([Section 11](#11-environments)) |
 | `path` | | what follows the API's address: starts with `/`, with parameters as `{NAME}` or `{NAME:format}` |
 | `rows` | the whole answer | where the rows are in the answer, as field names joined by dots, such as `data.items` |
-| `dates` | none | fields that hold dates as text, such as `2026-10-31` or `2026-10-31T14:30:00`, so the template can format them |
+| `dates` | none | fields that hold dates as text, so the template gets real dates: `EFFECTIVE_DATE` for `2026-10-31` or `2026-10-31T14:30:00`, `"PAID_ON:dd/MM/yyyy"` for the API's own format |
 | `shape` | `rows` | as for a query ([Section 7](#7-queries)) |
 
 The demo report `QUICKSOLVER_DIA_API` is a complete example ([Section 2](#2-set-up-your-pc)).
@@ -564,6 +564,25 @@ The demo report `QUICKSOLVER_DIA_API` is a complete example ([Section 2](#2-set-
 - Numbers keep every digit: `0.1` stays exactly `0.1`. Text, `true`/`false` and `null` (an empty cell) are kept.
 - A nested object or list stays nested: `{{customer.name}}` within `{{#each policies}}`, or `{{#each lines}}` inside it ([Section 8.2](#82-syntax)).
 - JSON has no dates: list date fields in `dates`, or the template gets text. A field in `dates` that isn't a date fails the run; `null` is fine, empty text `""` isn't.
+- **An API that writes dates its own way:** add the pattern after the name and a colon, in quotes:
+
+  ```yaml
+  dates: [EFFECTIVE_DATE, "PAID_ON:dd/MM/yyyy", "CREATED_AT:MM/dd/yyyy hh:mm a", "BOOKED:dd-MMM-yyyy HH:mm XXX"]
+  ```
+
+  | Pattern | Reads | Gives |
+  |---|---|---|
+  | none | `2026-10-31`, `2026-10-31T14:30:00`, `2026-10-31T14:30:00-05:00` | a date, a date and time, or one with its zone |
+  | `dd/MM/yyyy` | `31/10/2026` | a date |
+  | `yyyyMMdd` | `20261031` | a date |
+  | `MM/dd/yyyy hh:mm a` | `10/31/2026 02:30 PM` | a date and time |
+  | `dd-MMM-yyyy HH:mm XXX` | `31-Oct-2026 14:30 -05:00` | a date and time in the report's time zone |
+  | `HH:mm` | `14:30` | a time |
+
+  - The pattern is a Java pattern, as in `textFormats`. Month names are English, in any case: `Oct`, `OCT`. `hh` needs `a` (AM/PM); `HH` is the 24-hour clock.
+  - The text must match the pattern exactly: `31/02/2026` isn't moved to another day, and `2026-10-31` doesn't match `dd/MM/yyyy`. Each fails the run with exit code 2, naming the row, the field and the pattern.
+  - The pattern must give a whole date, time, or date and time. `MM/yyyy` (no day) or `dd/MM/yyyy hh:mm` (no AM/PM) gives exit code 3, found by `--CHECK_CONFIG=true`.
+  - Each field has one pattern. An API that mixes formats in one field needs fixing at the API, or leave the field out of `dates` and use it as text.
 - **`null` and left-out fields:** a field that is `null` is blank in the file, as a database `NULL` is, also with a format such as `{{AMOUNT:0.00}}`; `{{#if AMOUNT}}` counts it as false. Many APIs leave a field out when it is null: a field that some rows have is `null` in the rows without it, also inside nested objects and lists. A name that no row has fails the run with exit code 2 (`Template uses data that is missing`), because it is most likely misspelt in the template.
 
 **What happens when the API fails:**
@@ -599,6 +618,7 @@ Names aren't case-sensitive. Every name must have data: a name without data stop
 |---|---|
 | `{{name}}` | a value |
 | `YTD Through: {{YTD_THROUGH}}` | values inside text |
+| `{{YTD_END:dd/MM/yyyy}}`, `{{AMOUNT:#,##0.00}}` | a value as text in its own format ([Section 8.4](#84-numbers-dates-and-their-formats)) |
 | `{{dwp.COMPANY_CD}}` | outside a block: repeats **its whole row** once per row of `dwp`, and moves everything below down |
 | `{{#each surcharge}}` ... `{{/each}}` | repeats the rows between; QSALL7 uses one block per dataset |
 | `{{#if x}}` ... `{{/if}}` | shows the rows between when `x` has a value: not empty, not `0`, not `false` |
@@ -622,6 +642,7 @@ Formula results are calculated when Excel opens the file.
 |---|---|---|
 | alone in its cell: `{{AMOUNT}}` | a real number, date or boolean, which Excel can sort and calculate | the cell's Excel format, such as `#,##0.00` or `mm/dd/yyyy hh:mm AM/PM` |
 | inside text: `Run Date: {{RUN_TIMESTAMP}}` | text | `output.textFormats` |
+| with its own format, anywhere: `{{YTD_END:dd MMM yyyy}}` | text | the format in the placeholder |
 
 `textFormats` applies to the whole report, one pattern per kind of value. The patterns are Java patterns:
 
@@ -638,7 +659,21 @@ output:
 
 `HH` is the 24-hour clock, `hh` the 12-hour clock, and `a` adds AM/PM. The text of `a` comes from the server's language settings.
 
-**Two values that should look different:** give each its own cell with its own Excel format, or derive a text parameter for one of them: `format(RUN_TIMESTAMP, 'MM/dd/yyyy hh:mm a')`.
+**A placeholder's own format** is written after a colon, as in CSV templates:
+
+| Template | Written |
+|---|---|
+| `Through {{YTD_END:dd MMM yyyy}}` | `Through 31 Oct 2026` |
+| `Total: {{totals.WRITTEN_PREMIUM:#,##0.00}}` | `Total: 230,000.50` |
+| `{{YTD_END:MM/yyyy}}` alone in a cell | the text `10/2026` |
+| footer `Report for {{YTD_END:MMMM yyyy}}` | `Report for October 2026` |
+| formula `="As of " & "{{YTD_END:dd/MM/yyyy}}"` | `As of 31/10/2026` |
+
+- **Numbers** take `0`, `0.00`, `#,##0.00` or `0.###`, rounded half up. **Dates** take a Java pattern, as `textFormats` does; the placeholder's format wins over `textFormats`. Month and day names come from the server's language settings.
+- **The result is always text**, also alone in a cell: Excel can't add it up, and it sorts as text. For a number or date that Excel can sort and calculate with, leave the format out and format the cell in Excel.
+- In a formula, put a formatted placeholder **inside quotes**. Outside them, as in `=SUM({{AMOUNT:0.00}}, 1)`, it would turn a number into text, so the template is refused.
+- An empty value (`NULL`) stays empty.
+- **Mistakes:** a misspelt format, such as `{{YTD_END:yyyy-ll}}`, gives exit code 3 with its sheet and cell, found by `--CHECK_CONFIG=true` and by a run before any query. A format on text, or a date format with hours on a `LocalDate`, is found when the file is filled: exit code 2, with the cell.
 
 ### 8.5 What doesn't move with the rows
 
@@ -892,7 +927,7 @@ On a shared server, dev and UAT use the same `definitions` folder, so a changed 
 | Check | Finds | When |
 |---|---|---|
 | **IntelliJ** (the schema) | unknown or misspelt keys, missing keys, wrong values, keys that don't belong to a parameter's source or type | while you type |
-| **`--CHECK_CONFIG=true`** | everything else in the definition: SQL files, templates, parameter names in SQL and templates, the order of parameters, the environment's values, the connection to each database, write access to each destination, and that a report's own folder is allowed | before every pull request, and after every deployment |
+| **`--CHECK_CONFIG=true`** | everything else in the definition: SQL files, templates and the formats in their placeholders, parameter names in SQL and templates, the order of parameters, the environment's values, the connection to each database, write access to each destination, and that a report's own folder is allowed | before every pull request, and after every deployment |
 | **A run** | everything that needs data: wrong tables and columns, row counts, names inside repeated template rows | on your PC and in dev |
 
 ```bat
@@ -1043,6 +1078,10 @@ Report data isn't logged, and `sensitive` values are hidden. Only the JSON file 
 | `Column 2 of dataset dwp has no name` | Add `AS NAME` to the column |
 | `must be a SELECT query`, `must only read data` | The SQL file has another statement in it |
 | A template name without data, exit code 2 | A misspelt name in the template, or a column the query doesn't give. From an API: no row of the answer has the field; check its spelling in the logged `Fields` |
+| `has a format but is outside quotes in a formula`, exit code 3 | A formatted placeholder makes text, which a calculation can't use. Put it inside quotes, or leave the format out |
+| `is neither a number format such as 0.00 nor a date format`, exit code 3 | The format in the placeholder is misspelt ([Section 8.4](#84-numbers-dates-and-their-formats)) |
+| `a format is only for numbers and dates`, exit code 2 | The placeholder's value is text. Leave the format out, or convert the column in SQL |
+| `is '...', not a date in the pattern ...`, exit code 2 | The API sent a date in another format than the field's pattern in `dates`. Fix the pattern to match what the API sends |
 | `{{...}}` is still in the file | A space or hyphen in the name. A marker such as `{{#each}}` must be alone in its cell |
 | A total is too small | Its range must include the template's repeating rows: `SUM(C8:C11)` for QSALL7's premium and surcharge rows |
 | `The query of ... failed: ...` | SQL Server's own message follows; run the logged SQL on the database with the logged values |

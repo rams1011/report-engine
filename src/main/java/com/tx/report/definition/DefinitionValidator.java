@@ -2,6 +2,7 @@ package com.tx.report.definition;
 
 import com.tx.report.DatabaseSettings;
 import com.tx.report.data.ApiPath;
+import com.tx.report.data.DateField;
 import com.tx.report.definition.ReportDefinition.Dataset;
 import com.tx.report.definition.ReportDefinition.Destination;
 import com.tx.report.definition.ReportDefinition.Output;
@@ -20,8 +21,11 @@ import com.tx.report.parameter.SystemValue;
 import com.tx.report.run.CommandLine;
 import com.tx.report.run.ReportException;
 import com.tx.template.csv.CsvTemplate;
+import com.tx.template.excel.ExcelTemplateEngine;
+import com.tx.template.exception.TemplateException;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayInputStream;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -322,21 +326,28 @@ public class DefinitionValidator {
         if (call.rows() != null && !JSON_PATH.matcher(call.rows()).matches()) {
             problems.add(what + "rows '" + call.rows() + "' must be field names joined by dots, such as data.items");
         }
-        for (String field : call.dates()) {
-            if (field == null || !JSON_FIELD.matcher(field).matches()) {
-                problems.add(what + "dates: '" + field + "' must be a field name of the rows, such as EFFECTIVE_DATE");
+        for (String entry : call.dates()) {
+            DateField field = entry == null ? null : DateField.of(entry);
+            if (field == null || !JSON_FIELD.matcher(field.name()).matches()) {
+                problems.add(what + "dates: '" + entry + "' must be a field name of the rows, such as EFFECTIVE_DATE,"
+                        + " or a name and a pattern, such as \"PAID_ON:dd/MM/yyyy\"");
+            } else {
+                field.problem().ifPresent(problem -> problems.add(what + "dates: " + entry + ": " + problem));
             }
         }
     }
 
-    /** Checks the output: its template, file name and row limit. */
+    /** Checks the output: its template and its placeholder formats, file name and row limit. */
     private void checkOutput(ReportDefinition report, Map<String, Parameter> parameters, List<String> problems) {
         Output output = report.output();
         boolean csv = output.type() == OutputType.CSV;
         if (csv) {
             checkCsvTemplate(report, parameters, problems);
         } else {
-            read(output.template(), "output.template", resources::read, problems);
+            byte[] template = read(output.template(), "output.template", resources::read, problems);
+            if (template != null) {
+                checkExcelFormats(output.template(), template, problems);
+            }
             if (output.csv() != null) {
                 problems.add("output.csv is only for type CSV");
             }
@@ -364,6 +375,16 @@ public class DefinitionValidator {
             } catch (IllegalArgumentException invalid) {
                 problems.add("output.textFormats: '" + pattern + "' is not a date pattern");
             }
+        }
+    }
+
+    /** Checks the formats of an Excel template's placeholders, such as {@code {{YTD_END:dd/MM/yyyy}}}. */
+    private static void checkExcelFormats(String name, byte[] template, List<String> problems) {
+        try {
+            ExcelTemplateEngine.formatProblems(new ByteArrayInputStream(template))
+                    .forEach(problem -> problems.add(name + ", " + problem));
+        } catch (TemplateException unreadable) {
+            problems.add("output.template: " + unreadable.getMessage());
         }
     }
 

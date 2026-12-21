@@ -97,6 +97,17 @@ class ConfigurationCheckTest extends EngineFixture {
     }
 
     @Test
+    void findsAMisspeltFormatInTheTemplateBeforeAnyQuery(CapturedOutput console) throws Exception {
+        templateCells("A2", "Through {{YTD_END:yyyy-ll}}");
+        assertExit(INVALID, checkConfig());
+        assertOut(console, "templates/quicksolver-all7-ytd.xlsx, NewSolutionData!A2: {{YTD_END:yyyy-ll}}: 'yyyy-ll' is neither"
+                + " a number format such as 0.00 nor a date format such as yyyy-MM-dd");
+        execute("DROP TABLE premium");
+        assertExit(INVALID, runAll7(), "the template is checked before the query, which would fail");
+        assertNoReport();
+    }
+
+    @Test
     void findsAnUnreachableDatabase(CapturedOutput console) throws Exception {
         settings(UNREACHABLE_DATABASE);
         assertExit(INVALID, checkConfig());

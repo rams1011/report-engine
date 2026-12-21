@@ -5,7 +5,7 @@ import com.tx.report.definition.ReportDefinition.Parameter;
 import com.tx.report.definition.ReportDefinition.Shape;
 import com.tx.report.parameter.ParameterType;
 import com.tx.template.csv.CsvTemplate;
-import com.tx.template.csv.CsvValues;
+import com.tx.template.data.ValueFormats;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -89,15 +89,15 @@ public final class CsvTemplateNames {
 
     /** Checks that a format suits the parameter's type; datasets' formats are checked with their values. */
     private static Optional<String> format(Parameter parameter, String format) {
-        if (format == null || !CsvValues.isNumberFormat(format) && !CsvValues.isDateFormat(format, false)) {
+        if (format == null || !ValueFormats.isFormat(format)) {
             return Optional.empty(); // no format, or none at all, which the template's own problems name
         }
         if (parameter.type().isNumber()) {
-            return CsvValues.isNumberFormat(format) ? Optional.empty()
+            return ValueFormats.isNumberFormat(format) ? Optional.empty()
                     : Optional.of("'" + format + "' is not a number format such as 0.00 or #,##0.00");
         }
         if (parameter.type().isDate()) {
-            return CsvValues.isDateFormat(format, parameter.type() == ParameterType.LOCAL_DATE) ? Optional.empty()
+            return ValueFormats.isDateFormat(format, parameter.type() == ParameterType.LOCAL_DATE) ? Optional.empty()
                     : Optional.of("'" + format + "' is not a format for " + parameter.name() + " ("
                     + parameter.type().label() + ")");
         }
