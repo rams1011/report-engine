@@ -3,6 +3,7 @@ package com.tx.report.data;
 import com.tx.report.Text;
 import com.tx.report.definition.ReportDefinition;
 import com.tx.report.definition.ResourceStore;
+import com.tx.report.definition.SqlSource;
 import com.tx.report.definition.SqlText;
 import com.tx.report.parameter.LookupQuery;
 import com.tx.report.parameter.ParameterLog;
@@ -56,10 +57,10 @@ public class DatasetReader {
      * @param report     the report it belongs to
      * @param what       what it is, for messages, such as {@code dataset dwp}
      * @param datasource logical name of the database
-     * @param file       the SQL file, with {@code :NAME} for each parameter; values are bound, never put into the text
+     * @param source     the SQL, in a file or in the definition, with {@code :NAME} for each parameter; values are bound, never put into the text
      * @param values     typed parameter values by name
      */
-    public record Query(ReportDefinition report, String what, String datasource, String file, Map<String, Object> values) {
+    public record Query(ReportDefinition report, String what, String datasource, SqlSource source, Map<String, Object> values) {
     }
 
     /**
@@ -98,12 +99,12 @@ public class DatasetReader {
     /** Logs and runs a query with its values bound, and turns database failures into report failures. */
     private <T> T run(Query query, int maxRows, ResultSetExtractor<T> extractor) {
         ReportDefinition report = query.report();
-        String sql = resources.readText(query.file());
+        String sql = query.source().read(resources);
         JdbcTemplate jdbc = new JdbcTemplate(connections.get(query.datasource(), report));
         jdbc.setQueryTimeout(report.database().queryTimeoutSeconds());
         // One more than allowed shows that there are too many, without the database sending all of them.
         jdbc.setMaxRows(maxRows + 1);
-        log.info("{}: running {} on {} ({}), at most {} s{}  With {}{}{}", StringUtils.capitalize(query.what()), query.file(),
+        log.info("{}: running {} on {} ({}), at most {} s{}  With {}{}{}", StringUtils.capitalize(query.what()), query.source(),
                 query.datasource(), dataSources.describe(query.datasource()), report.database().queryTimeoutSeconds(), System.lineSeparator(),
                 ParameterLog.values(report, new SqlText(sql).parameters(), query.values()), System.lineSeparator(),
                 sql.strip().indent(4).stripTrailing());

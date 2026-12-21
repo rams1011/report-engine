@@ -8,6 +8,7 @@ import com.tx.report.definition.ReportDefinition.Delimiter;
 import com.tx.report.definition.ReportDefinition.Encoding;
 import com.tx.report.definition.ReportDefinition.LineEnding;
 import com.tx.report.definition.ReportDefinition.Shape;
+import com.tx.report.definition.SqlSource;
 import com.tx.report.parameter.ParameterType;
 import com.tx.report.run.ExitCode;
 import com.tx.report.run.ReportException;
@@ -132,7 +133,7 @@ class CsvTemplateWriterTest {
     /** Fills a template and returns the file's bytes. */
     private byte[] bytes(String template, Csv csv) throws Exception {
         List<Dataset> list = datasets.keySet().stream()
-                .map(name -> new Dataset(name, name + ".sql", null, name.equals("totals") ? Shape.ROW : Shape.ROWS)).toList();
+                .map(name -> new Dataset(name, SqlSource.file(name + ".sql"), null, name.equals("totals") ? Shape.ROW : Shape.ROWS)).toList();
         ReportDefinition report = new ReportDefinition("QUICKSOLVER_ALL7_YTD", "finance-reports", "POLICY_DB", TestSettings.DATABASE,
                 List.of(input("REPORT_YEAR", ParameterType.INTEGER)), list,
                 new ReportDefinition.Output(ReportDefinition.OutputType.CSV, "t.csv.tmpl", "quicksolver_all7_ytd.csv", 100,

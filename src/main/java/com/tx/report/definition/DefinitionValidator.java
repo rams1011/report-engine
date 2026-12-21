@@ -192,7 +192,7 @@ public class DefinitionValidator {
             problems.add(p.name() + ": overridable is only for source fixed");
         }
         if ((p.query() != null || p.datasource() != null) && source != ParameterSource.LOOKUP) {
-            problems.add(p.name() + ": query and datasource are only for source lookup");
+            problems.add(p.name() + ": query, sql and datasource are only for source lookup");
         }
         if (p.multiple() && !MULTIPLE.contains(source)) {
             problems.add(p.name() + ": multiple is only for the sources input, fixed and environment");
@@ -289,17 +289,27 @@ public class DefinitionValidator {
         });
     }
 
-    /** Checks that a SQL file exists and uses only parameters defined before it. */
-    private void checkQuery(String what, String query, Set<String> parameters, List<String> problems) {
-        String content = read(query, what + ": query", resources::readText, problems);
+    /** Checks that a query's SQL can be read, only reads data and uses only parameters defined before it. */
+    private void checkQuery(String what, SqlSource query, Set<String> parameters, List<String> problems) {
+        if (query == null) {
+            problems.add(what + ": query is missing; it names a SQL file, or use sql with the SQL itself");
+            return;
+        }
+        boolean inFile = query.file() != null;
+        String content = inFile ? read(query.file(), what + ": query", resources::readText, problems) : query.text();
         if (content == null) {
             return;
         }
+        String where = inFile ? query.file() : what + ": sql";
         SqlText sql = new SqlText(content);
-        sql.problem().ifPresent(problem -> problems.add(query + " " + problem));
+        sql.problem().ifPresent(problem -> problems.add(where + " " + problem));
+        if (!inFile && SqlText.isCutByComment(content)) {
+            problems.add(where + " is one line, so its -- comment hides everything after it; start it with | (not >) to keep"
+                    + " the line breaks, or use /* */");
+        }
         for (String used : sql.parameters()) {
             if (!parameters.contains(used)) {
-                problems.add(query + " uses :" + used + ", which is not a parameter"
+                problems.add(where + " uses :" + used + ", which is not a parameter"
                         + (what.startsWith("dataset ") ? "" : " defined above " + what));
             }
         }
@@ -310,7 +320,7 @@ public class DefinitionValidator {
         String what = "dataset " + dataset.name() + ": ";
         ReportDefinition.ApiCall call = dataset.api();
         if (dataset.query() != null) {
-            problems.add(what + "use either query or api, not both");
+            problems.add(what + "use either query, sql or api, not several of them");
         }
         if (dataset.datasource() != null) {
             problems.add(what + "datasource is only for a query");

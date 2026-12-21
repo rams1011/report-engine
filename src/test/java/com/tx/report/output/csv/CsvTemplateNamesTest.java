@@ -3,6 +3,7 @@ package com.tx.report.output.csv;
 import com.tx.report.definition.ReportDefinition.Dataset;
 import com.tx.report.definition.ReportDefinition.Parameter;
 import com.tx.report.definition.ReportDefinition.Shape;
+import com.tx.report.definition.SqlSource;
 import com.tx.report.parameter.ParameterType;
 import com.tx.template.csv.CsvTemplate;
 import org.junit.jupiter.api.Test;
@@ -21,8 +22,8 @@ class CsvTemplateNamesTest {
 
     private static final Map<String, Parameter> PARAMETERS = byName(input("REPORT_YEAR", ParameterType.INTEGER),
             input("YTD_END", ParameterType.LOCAL_DATE), input("YTD_THROUGH", ParameterType.STRING));
-    private static final List<Dataset> DATASETS = List.of(new Dataset("dwp", "all7-dwp.sql", null, Shape.ROWS),
-            new Dataset("totals", "all7-dwp-totals.sql", null, Shape.ROW));
+    private static final List<Dataset> DATASETS = List.of(new Dataset("dwp", SqlSource.file("all7-dwp.sql"), null, Shape.ROWS),
+            new Dataset("totals", SqlSource.file("all7-dwp-totals.sql"), null, Shape.ROW));
 
     @Test
     void aCorrectTemplateHasNoProblems() {

@@ -4,6 +4,7 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -45,6 +46,16 @@ public final class SqlText {
             names.add(matcher.group(1));
         }
         return names;
+    }
+
+    /**
+     * Tells whether SQL on a single line has a {@code --} comment with text in it. YAML's {@code >} joins lines, and
+     * the comment then hides the lines that came after it, such as a {@code WHERE}.
+     */
+    static boolean isCutByComment(String sql) {
+        String line = sql.strip();
+        return line.lines().count() == 1
+                && NOT_CODE.matcher(line).results().map(MatchResult::group).anyMatch(part -> part.startsWith("--") && part.length() > 2);
     }
 
     /** Returns why the SQL is not a single read-only SELECT query, or empty when it is one. */

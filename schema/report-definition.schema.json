@@ -95,6 +95,12 @@
       "pattern": "\\S"
     },
 
+    "sqlText": {
+      "description": "The SQL itself, instead of query: one SELECT, with :NAME for parameters. For short queries. Write sql: | and put the SQL on the lines below, indented; > instead of | would join the lines.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+
     "parameter": {
       "type": "object",
       "additionalProperties": false,
@@ -152,6 +158,10 @@
           "description": "Only for source lookup: SQL file relative to this YAML file, such as closed.sql or ../sql/closed.sql, inside the vertical's folder or for a shared report the definitions folder. The query must give one row. With several columns, each lookup with the same query takes the column named like itself, and the query runs once. It may use parameters above this one.",
           "allOf": [{ "$ref": "#/definitions/sqlFile" }]
         },
+        "sql": {
+          "description": "Only for source lookup, instead of query: the SQL itself, one SELECT that gives one row. Write sql: | and put the SQL on the lines below, indented. It may use parameters above this one.",
+          "allOf": [{ "$ref": "#/definitions/sqlText" }]
+        },
         "datasource": {
           "description": "Only for source lookup: the database, if it isn't the report's.",
           "type": "string",
@@ -195,10 +205,12 @@
           "not": { "properties": { "source": { "const": "derived" } }, "required": ["source"], "not": { "required": ["expression"] } } },
         { "$comment": "expression: only for source derived.",
           "not": { "properties": { "source": { "not": { "const": "derived" } } }, "required": ["source", "expression"] } },
-        { "$comment": "source lookup needs query.",
-          "not": { "properties": { "source": { "const": "lookup" } }, "required": ["source"], "not": { "required": ["query"] } } },
-        { "$comment": "query and datasource: only for source lookup.",
-          "not": { "properties": { "source": { "not": { "const": "lookup" } } }, "required": ["source"], "anyOf": [{ "required": ["query"] }, { "required": ["datasource"] }] } },
+        { "$comment": "source lookup needs query or sql.",
+          "not": { "properties": { "source": { "const": "lookup" } }, "required": ["source"], "not": { "anyOf": [{ "required": ["query"] }, { "required": ["sql"] }] } } },
+        { "$comment": "query or sql, not both.",
+          "not": { "required": ["query", "sql"] } },
+        { "$comment": "query, sql and datasource: only for source lookup.",
+          "not": { "properties": { "source": { "not": { "const": "lookup" } } }, "required": ["source"], "anyOf": [{ "required": ["query"] }, { "required": ["sql"] }, { "required": ["datasource"] }] } },
         { "$comment": "source system is RUN_TIMESTAMP, a LocalDateTime.",
           "not": {
             "properties": { "source": { "const": "system" } },
@@ -262,17 +274,22 @@
       "additionalProperties": false,
       "$comment": "Rules between keys are written only as 'not', as for a parameter.",
       "allOf": [
-        { "$comment": "A query or an api.",
-          "not": { "not": { "anyOf": [{ "required": ["query"] }, { "required": ["api"] }] } } },
+        { "$comment": "A query, sql or an api.",
+          "not": { "not": { "anyOf": [{ "required": ["query"] }, { "required": ["sql"] }, { "required": ["api"] }] } } },
+        { "$comment": "query or sql, not both.",
+          "not": { "required": ["query", "sql"] } },
         { "$comment": "A query has no api, path, rows or dates.",
           "not": { "required": ["query"], "anyOf": [{ "required": ["api"] }, { "required": ["path"] }, { "required": ["rows"] }, { "required": ["dates"] }] } },
+        { "$comment": "sql has no api, path, rows or dates.",
+          "not": { "required": ["sql"], "anyOf": [{ "required": ["api"] }, { "required": ["path"] }, { "required": ["rows"] }, { "required": ["dates"] }] } },
         { "$comment": "An api needs a path and has no datasource.",
           "not": { "required": ["api"], "anyOf": [{ "not": { "required": ["path"] } }, { "required": ["datasource"] }] } }
       ],
       "properties": {
         "query": { "$ref": "#/definitions/sqlFile" },
+        "sql": { "$ref": "#/definitions/sqlText" },
         "api": {
-          "description": "Instead of query: the API to call, a name from report.apis in the environment's settings, such as POLICY_API. Its answer is a list of objects, one row each, or one object.",
+          "description": "Instead of query or sql: the API to call, a name from report.apis in the environment's settings, such as POLICY_API. Its answer is a list of objects, one row each, or one object.",
           "type": "string",
           "pattern": "\\S"
         },
@@ -292,7 +309,7 @@
           "items": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]*(:\\s*\\S.*)?$" }
         },
         "datasource": {
-          "description": "With query: the database, if it isn't the report's.",
+          "description": "With query or sql: the database, if it isn't the report's.",
           "type": "string",
           "pattern": "\\S"
         },

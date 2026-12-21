@@ -325,7 +325,7 @@ Every parameter has a `name`, a `type` and a `source`. They're **resolved from t
 | `input` | Control-M: `--REPORT_YEAR=2025` | `required: true`, or `default` |
 | `fixed` | the definition | `value` (required); `overridable: true` lets Control-M pass another one |
 | `environment` | `report.parameters` in the environment's settings | |
-| `lookup` | a query that gives one row | `query` (required); `datasource` if it isn't the report's |
+| `lookup` | a query that gives one row | `query`, or `sql` with the SQL itself (one is required); `datasource` if it isn't the report's |
 | `derived` | a calculation from parameters above it | `expression` (required) |
 | `system` | the engine | only `RUN_TIMESTAMP`, of type `LocalDateTime` |
 
@@ -436,7 +436,13 @@ SELECT MAX(surcharge_month) FROM surcharge WHERE YEAR(surcharge_month) = :REPORT
 - The value is converted to the parameter's type: `10.00` becomes the `Integer` 10, and a timestamp at midnight becomes a `LocalDate`.
 - `datasource` lets the lookup read another database. Later queries on any database can use the value, which is how you pass a value from one database to another: QSALL7's premium query on `POLICY_DB` could stop at `:LAST_POSTED`, the last surcharge month in `SURCHARGE_DB`.
 
-**One query for several parameters:** give each parameter the same `query`, and name each column like its parameter. The query runs once, and each parameter takes its own column, with its own type and rules:
+**A short query can be in the definition**, with `sql` instead of `query` ([Section 7.1](#71-sql-in-the-definition-or-in-a-file)):
+
+```yaml
+  - { name: LAST_POSTED, type: LocalDate, source: lookup, sql: "SELECT MAX(surcharge_month) FROM surcharge", datasource: SURCHARGE_DB }
+```
+
+**One query for several parameters:** give each parameter the same `query`, or exactly the same `sql`, and name each column like its parameter. The query runs once, and each parameter takes its own column, with its own type and rules:
 
 ```yaml
   - { name: FIRST_SURCHARGE, type: LocalDate, source: lookup, query: ../sql/surcharge-months.sql, datasource: SURCHARGE_DB }
@@ -472,10 +478,28 @@ datasets:
 | Key | Default | Meaning |
 |---|---|---|
 | `query` | | the SQL file, relative to the definition, such as `../sql/all7-dwp.sql` |
+| `sql` | | the SQL itself, instead of `query` |
 | `datasource` | the report's | the database |
 | `shape` | `rows` | `rows`: any number of rows. `row`: exactly one row, for single values such as a total; otherwise the run fails |
 
-### 7.1 Rules for SQL files
+### 7.1 SQL in the definition or in a file
+
+A dataset or lookup has either `query`, a SQL file, or `sql`, the SQL itself:
+
+```yaml
+datasets:
+  totals:
+    sql: |
+      SELECT COUNT(DISTINCT company_cd) AS COMPANIES,
+             SUM(standard_premium)      AS WRITTEN_PREMIUM
+      FROM   premium
+      WHERE  premium_month BETWEEN :YTD_START AND :YTD_END
+    shape: row
+```
+
+Use `sql` for short queries. Keep long ones in files, which open directly in SQL Server tools and can be shared by several reports. Start the block with `|`, which keeps the line breaks. `>` joins the lines, so a `--` comment would hide everything after it; the check refuses that. A one-line query in quotes can't have a `--` comment either.
+
+The rules are the same for both:
 
 - **One `SELECT` query**, which may start with `WITH`. Statements that change data, such as `INSERT`, `UPDATE`, `DELETE`, `EXEC` or `SELECT ... INTO`, are refused. This only catches mistakes: give the database account read access only.
 - **Parameters** are written `:NAME`. Values are always sent as query parameters, never put into the SQL text, so a value can't change the query.
@@ -669,7 +693,7 @@ output:
 | footer `Report for {{YTD_END:MMMM yyyy}}` | `Report for October 2026` |
 | formula `="As of " & "{{YTD_END:dd/MM/yyyy}}"` | `As of 31/10/2026` |
 
-- **Numbers** take `0`, `0.00`, `#,##0.00` or `0.###`, rounded half up. **Dates** take a Java pattern, as `textFormats` does; the placeholder's format wins over `textFormats`. Month and day names come from the server's language settings.
+- **Numbers** take `0`, `0.00`, `#,##0.00` or `0.###`, rounded half up, with an optional `$` in front: `$#,##0.00` gives `$1,250.50`, and `-$1,250.50` for a negative amount. **Dates** take a Java pattern, as `textFormats` does; the placeholder's format wins over `textFormats`. Month and day names come from the server's language settings.
 - **The result is always text**, also alone in a cell: Excel can't add it up, and it sorts as text. For a number or date that Excel can sort and calculate with, leave the format out and format the cell in Excel.
 - In a formula, put a formatted placeholder **inside quotes**. Outside them, as in `=SUM({{AMOUNT:0.00}}, 1)`, it would turn a number into text, so the template is refused.
 - An empty value (`NULL`) stays empty.
@@ -706,16 +730,18 @@ T,2,557175.00,
 | `{{#each dwp}}` ... `{{/each}}` | each on a line of its own; the lines between them are written once per row, and `{{COMPANY_CD}}` there is the row's column |
 | `D,{{dwp.COMPANY_CD}},{{dwp.DIA_RATE}}` | outside a block: the line is written once per row of `dwp`, and not at all when it has none |
 | `{{totals.COMPANIES}}` | a column of a `shape: row` dataset, anywhere |
-| `{{WRITTEN_PREMIUM:0.00}}` | with a format: `0.00` or `#,##0.00` for numbers, a Java pattern such as `MM/dd/yyyy` for dates |
+| `{{WRITTEN_PREMIUM:0.00}}` | with a format: `0.00`, `#,##0.00` or `$#,##0.00` for numbers, a Java pattern such as `MM/dd/yyyy` for dates |
 | `{{#if x}}`, `{{#unless x}}` | as in Excel: `{{#unless dwp}}` ... `{{/unless}}` writes a line such as `No data` when `dwp` has no rows |
+| `Run Date: {{RUN_TIMESTAMP:MM/dd/yyyy hh:mm a}}` | text and placeholders in one field: `Run Date: 11/02/2026 07:15 AM` |
 | any other text | written as it is: headings, a trailer, blank lines |
 
 **Rules**
 
-- A placeholder is a **whole field**, without other text or quotes around it. The engine quotes a value when it holds the delimiter, a quote or a line break, and doubles its quotes (RFC 4180), so a value can never shift the columns. Text that you write yourself is copied as it is: quote it if it holds the delimiter, such as `"Premium, USD"`.
+- The engine quotes a field with a placeholder when its result holds the delimiter, a quote or a line break, and doubles its quotes (RFC 4180), so a value can never shift the columns.
+- **Your own text** may hold the delimiter only inside quotes around the whole field: `"Premium, USD"` or `"Through {{YTD_END:MM/dd/yyyy}}, in USD"`. Quotes that you write around a field are kept in the file.
 - A number is never written in scientific notation. A date without a format uses `textFormats`. `NULL` is an empty field. A parameter with several values gives them joined with `,`, in one quoted field.
 - A name that is not a parameter, a dataset or, at run time, a column stops the run, never just an empty field. Mistakes in the template's form, and names that are neither a parameter nor a dataset, are found before any query runs, with their line number (exit code 3). A column is only known when its query has run: a missing one gives exit code 2.
-- **Formulas:** a text value starting with `=`, `+`, `-` or `@` gets a `'` first, so that Excel does not run it when someone opens the file. Numbers are never changed. Turn this off with `protectFormulas: false` for a file that goes to another system rather than to a person.
+- **Formulas:** a text value starting with `=`, `+`, `-` or `@` gets a `'` first, so that Excel does not run it when someone opens the file. Numbers are never changed. A field that your template itself starts with one of these, such as `="{{COMPANY_CD}}"`, is left alone: it is your formula. Turn this off with `protectFormulas: false` for a file that goes to another system rather than to a person.
 
 **Settings**, all optional:
 
@@ -997,7 +1023,7 @@ A run's log shows:
 
 - the account, computer and environment
 - the inputs from Control-M, then every parameter with its value and source
-- each query before it runs: SQL file, database, values and SQL text, so a failed query is logged too. For QSALL7, that's `all7-dwp.sql` on `POLICY_DB` and `all7-surcharge.sql` on `SURCHARGE_DB`
+- each query before it runs: SQL file (or `sql in the definition`), database, values and SQL text, so a failed query is logged too. For QSALL7, that's `all7-dwp.sql` on `POLICY_DB` and `all7-surcharge.sql` on `SURCHARGE_DB`
 - row counts, columns and times
 - the template, destination and file
 - the template engine's summary, such as `Excel template rendered: 1 sheet, 17 rows in 2021 ms` or `CSV table written: 12 columns, 50 rows in 25 ms (UTF-8 with BOM)` (logger `com.tx.template`, level `info` in `application.yaml`; set it to `debug` for each sheet's blocks and row counts)
@@ -1076,7 +1102,7 @@ Report data isn't logged, and `sensitive` values are hidden. Only the JSON file 
 | `gives the columns ..., but none is called X` | A lookup with several columns; name one `AS X` |
 | `gave no value (NULL)` | A lookup found `NULL`; use `COALESCE` or fix the data |
 | `Column 2 of dataset dwp has no name` | Add `AS NAME` to the column |
-| `must be a SELECT query`, `must only read data` | The SQL file has another statement in it |
+| `must be a SELECT query`, `must only read data` | The SQL has another statement in it |
 | A template name without data, exit code 2 | A misspelt name in the template, or a column the query doesn't give. From an API: no row of the answer has the field; check its spelling in the logged `Fields` |
 | `has a format but is outside quotes in a formula`, exit code 3 | A formatted placeholder makes text, which a calculation can't use. Put it inside quotes, or leave the format out |
 | `is neither a number format such as 0.00 nor a date format`, exit code 3 | The format in the placeholder is misspelt ([Section 8.4](#84-numbers-dates-and-their-formats)) |

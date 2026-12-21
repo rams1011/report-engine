@@ -6,6 +6,7 @@ import com.tx.report.definition.ReportDefinition.Output;
 import com.tx.report.definition.ReportDefinition.Parameter;
 import com.tx.report.definition.ReportDefinitionStore;
 import com.tx.report.definition.ResourceStore;
+import com.tx.report.definition.SqlSource;
 import com.tx.report.parameter.ParameterSource;
 import com.tx.report.parameter.ParameterType;
 import com.tx.report.run.ReportException;
@@ -49,9 +50,9 @@ final class DatabaseStores {
                     (row, i) -> new Parameter(row.getString("name"), ParameterType.valueOf(row.getString("type")),
                             ParameterSource.valueOf(row.getString("source")), row.getBoolean("multiple"), false, null, null, List.of(), null,
                             row.getBoolean("required"), null, row.getString("fixed_value"), false, row.getString("expression"),
-                            row.getString("query"), null), reportId);
+                            row.getString("query") == null ? null : SqlSource.file(row.getString("query")), null), reportId);
             List<Dataset> datasets = database().query("SELECT * FROM report_dataset WHERE report_id = ? ORDER BY position",
-                    (row, i) -> new Dataset(row.getString("name"), row.getString("query"), null,
+                    (row, i) -> new Dataset(row.getString("name"), SqlSource.file(row.getString("query")), null,
                             ReportDefinition.Shape.ROWS), reportId);
             return database().query("SELECT * FROM report WHERE id = ?",
                     (row, i) -> new ReportDefinition(row.getString("id"), row.getString("owner"), row.getString("datasource"), TestSettings.DATABASE,

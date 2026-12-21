@@ -63,6 +63,31 @@ class ParametersAndStoresTest extends EngineFixture {
     }
 
     @Test
+    void sqlInTheDefinitionGivesTheSameReport(CapturedOutput console) throws Exception {
+        String lookup = "source: lookup, query: ../sql/ytd-start.sql }";
+        String dataset = "dwp:       { query: ../sql/all7-dwp-companies.sql }\n";
+        String sql = Files.readString(home.resolve(SQL + "all7-dwp-companies.sql"));
+        writeReport(REPORT_ID, REPORT
+                .replace(lookup, "source: lookup, sql: \"SELECT premium_month FROM premium WHERE company_cd = :COMPANY_CD\" }")
+                .replace(dataset, "dwp:\n    sql: |\n      -- premiums\n" + sql.indent(6)));
+        Files.delete(home.resolve(SQL + "ytd-start.sql"));
+        Files.delete(home.resolve(SQL + "all7-dwp-companies.sql"));
+
+        assertExit(SUCCESS, run(RUN));
+        assertEquals(FROM_MARCH, dataRows(FILE));
+        assertOut(console, "sql in the definition");
+    }
+
+    @Test
+    void lookupsWithTheSameSqlRunItOnce(CapturedOutput console) throws Exception {
+        String sql = "sql: \"SELECT MIN(premium_month) AS YTD_START, MAX(premium_month) AS LAST_MONTH FROM premium\" }\n";
+        writeReport(REPORT_ID, REPORT.replace("query: ../sql/ytd-start.sql }\n",
+                sql + "  - { name: LAST_MONTH, type: LocalDate, source: lookup, " + sql));
+        assertExit(SUCCESS, run(RUN));
+        assertOut(console, "Lookup YTD_START, LAST_MONTH: running sql in the definition");
+    }
+
+    @Test
     void bothStoresGiveTheSameReport() throws Exception {
         assertExit(SUCCESS, run(RUN));
         List<List<String>> fromYaml = rows(FILE);

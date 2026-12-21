@@ -292,7 +292,7 @@ class ApiReportTest extends EngineFixture {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "'api: POLICY_API, path'  | 'query: ../sql/all7-dwp.sql, api: POLICY_API, path' | dataset dwp: use either query or api, not both",
+            "'api: POLICY_API, path'  | 'query: ../sql/all7-dwp.sql, api: POLICY_API, path' | 'dataset dwp: use either query, sql or api, not several of them'",
             "'api: POLICY_API, path'  | 'api: POLICY_API, datasource: POLICY_DB, path'     | dataset dwp: datasource is only for a query",
             "'api: POLICY_API, '      | ''                                                 | dataset dwp: api is missing",
             "'path: \"/v1/all7/dwp'   | 'path: \"v1/all7/dwp'                              | dataset dwp: path: 'v1/all7/dwp?from={YTD_START}&to={YTD_END}' must start with one /",

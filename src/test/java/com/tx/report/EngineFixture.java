@@ -64,7 +64,7 @@ abstract class EngineFixture {
 
     private static final String SETTINGS = "config/application.yaml";
     private static final String REPORTS = "definitions/reports/";
-    private static final String SQL = "definitions/sql/";
+    static final String SQL = "definitions/sql/";
     static final String TEMPLATES = "definitions/templates/";
     /** The template, as in the demo; its copy for the tests is in src/test/resources/templates. */
     static final String TEMPLATE = "quicksolver-all7-ytd.xlsx";

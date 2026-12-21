@@ -66,7 +66,7 @@ public class ParameterResolver {
                                         boolean withLookups, List<String> problems) {
         Map<String, Object> values = new LinkedHashMap<>();
         // By database and query: lookups that share one run it once and take a column each.
-        Map<List<String>, LookupQuery.Row> rows = new HashMap<>();
+        Map<List<Object>, LookupQuery.Row> rows = new HashMap<>();
         for (Parameter parameter : report.allParameters()) {
             Object value = null;
             try {
@@ -138,7 +138,7 @@ public class ParameterResolver {
 
     /** Resolves a {@code lookup} parameter, running its query once for all lookups that share it. */
     private Object lookup(ReportDefinition report, Parameter parameter, Map<String, Object> earlier,
-                          Map<List<String>, LookupQuery.Row> rows) {
+                          Map<List<Object>, LookupQuery.Row> rows) {
         LookupQuery.Row row = rows.computeIfAbsent(List.of(report.datasourceOf(parameter), parameter.query()),
                 key -> lookups.find(report, parameter, Collections.unmodifiableMap(earlier)));
         Object found;

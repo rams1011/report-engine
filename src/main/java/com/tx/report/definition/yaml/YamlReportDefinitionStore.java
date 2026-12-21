@@ -5,6 +5,7 @@ import com.tx.report.DatabaseSettings;
 import com.tx.report.EngineSettings;
 import com.tx.report.definition.ReportDefinition;
 import com.tx.report.definition.ReportDefinitionStore;
+import com.tx.report.definition.SqlSource;
 import com.tx.report.parameter.ParameterSource;
 import com.tx.report.parameter.ParameterType;
 import com.tx.report.run.ReportException;
@@ -166,6 +167,17 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
             this.vertical = vertical;
         }
 
+        /** Returns a query's SQL from its {@code query} or {@code sql} key; {@code null} when it has neither. */
+        private SqlSource sql(String query, String sql, String what) {
+            if (query != null && sql != null) {
+                problems.add(what + ": use either query (a SQL file) or sql (the SQL itself), not both");
+            }
+            if (query != null) {
+                return SqlSource.file(resource(query, what + ": query"));
+            }
+            return sql == null ? null : SqlSource.text(sql);
+        }
+
         /**
          * Turns a file name relative to the report's file into one relative to the definitions folder, which the
          * resource store reads. The file must stay in the vertical's folder, or for a shared report in the
@@ -215,16 +227,16 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
                             Boolean.TRUE.equals(p.multiple), Boolean.TRUE.equals(p.sensitive), p.min, p.max,
                             p.allowed == null ? List.of() : p.allowed, p.pattern,
                             Boolean.TRUE.equals(p.required), p.defaultValue, p.value, Boolean.TRUE.equals(p.overridable),
-                            p.expression, resource(p.query, p.name + ": query"), p.datasource));
+                            p.expression, sql(p.query, p.sql, p.name), p.datasource));
                 }
             }
             List<ReportDefinition.Dataset> datasets = new ArrayList<>();
             if (report.datasets != null) {
                 for (Map.Entry<String, Dataset> entry : report.datasets.entrySet()) {
-                    Dataset d = entry.getValue() == null ? new Dataset(null, null, null, null, null, null, null) : entry.getValue();
+                    Dataset d = entry.getValue() == null ? new Dataset(null, null, null, null, null, null, null, null) : entry.getValue();
                     boolean api = d.api != null || d.path != null || d.rows != null || d.dates != null;
                     datasets.add(new ReportDefinition.Dataset(entry.getKey(),
-                            resource(d.query, "dataset " + entry.getKey() + ": query"), d.datasource,
+                            sql(d.query, d.sql, "dataset " + entry.getKey()), d.datasource,
                             d.shape == null ? ReportDefinition.Shape.ROWS : choose(ReportDefinition.Shape.values(),
                                     ReportDefinition.Shape::label, d.shape, "dataset " + entry.getKey() + ": shape", problems),
                             api ? new ReportDefinition.ApiCall(d.api, d.path, d.rows, d.dates) : null));
@@ -317,11 +329,11 @@ class YamlReportDefinitionStore implements ReportDefinitionStore {
     record Parameter(String name, String type, String source, Boolean multiple, Boolean sensitive, BigDecimal min, BigDecimal max,
                      List<String> allowed, String pattern, Boolean required,
                      @JsonProperty("default") String defaultValue, String value, Boolean overridable,
-                     String expression, String query, String datasource) {
+                     String expression, String query, String sql, String datasource) {
     }
 
     /** An entry of the {@code datasets:} map. */
-    record Dataset(String query, String datasource, String shape, String api, String path, String rows, List<String> dates) {
+    record Dataset(String query, String sql, String datasource, String shape, String api, String path, String rows, List<String> dates) {
     }
 
     /** The {@code output:} block. */

@@ -1,6 +1,7 @@
 package com.tx.report.parameter;
 
 import com.tx.report.definition.ReportDefinition.Parameter;
+import com.tx.report.definition.SqlSource;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
@@ -25,7 +26,7 @@ public final class TestParameter {
     private String value;
     private boolean overridable;
     private String expression;
-    private String query;
+    private SqlSource query;
 
     /** Starts a parameter. */
     private TestParameter(String name, ParameterType type, ParameterSource source) {
@@ -119,7 +120,7 @@ public final class TestParameter {
 
     /** Sets a lookup parameter's SQL file. */
     public TestParameter query(String file) {
-        query = file;
+        query = SqlSource.file(file);
         return this;
     }
 

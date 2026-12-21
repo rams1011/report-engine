@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** SQL files such as the All7 YTD report's queries. */
@@ -29,6 +30,13 @@ class SqlTextTest {
             "SELECT [update], last_update, 'DROP' FROM surcharge -- delete"})
     void acceptsQueries(String sql) {
         assertEquals(Optional.empty(), new SqlText(sql).problem());
+    }
+
+    @Test
+    void findsACommentThatHidesTheRestOfTheLine() {
+        assertTrue(SqlText.isCutByComment("SELECT 1 -- one FROM premium WHERE company_cd = '01'\n"));
+        assertFalse(SqlText.isCutByComment("SELECT 1 -- one\nFROM premium"));
+        assertFalse(SqlText.isCutByComment("SELECT '-- no comment' /* one */ FROM premium"));
     }
 
     @ParameterizedTest

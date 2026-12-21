@@ -119,13 +119,13 @@ public record ReportDefinition(String reportId, String owner, String datasource,
      * @param value        for {@code fixed}
      * @param overridable  for {@code fixed}: whether Control-M may pass another value
      * @param expression   for {@code derived}, such as {@code quarterStart(REPORT_YEAR, REPORT_QUARTER)}
-     * @param query        for {@code lookup}: name of the SQL file
+     * @param query        for {@code lookup}: the SQL, in a file or in the definition
      * @param datasource   for {@code lookup}: if it is not the report's own
      */
     public record Parameter(String name, ParameterType type, ParameterSource source, boolean multiple, boolean sensitive,
                             BigDecimal min, BigDecimal max, List<String> allowed, String pattern,
                             boolean required, String defaultValue, String value, boolean overridable,
-                            String expression, String query, String datasource) {
+                            String expression, SqlSource query, String datasource) {
 
         /** Tells whether Control-M may pass a value. */
         public boolean acceptsInput() {
@@ -137,15 +137,15 @@ public record ReportDefinition(String reportId, String owner, String datasource,
      * A set of rows for the report, from a query or an API.
      *
      * @param name       what the template calls its rows: {@code {{name.COLUMN}}}
-     * @param query      name of the SQL file; {@code null} for a dataset from an API
+     * @param query      the SQL, in a file or in the definition; {@code null} for a dataset from an API
      * @param datasource the database, if it is not the report's own
      * @param shape      whether it gives any number of rows or exactly one
      * @param api        the call that gives the rows instead of a query; {@code null} for a query
      */
-    public record Dataset(String name, String query, String datasource, Shape shape, ApiCall api) {
+    public record Dataset(String name, SqlSource query, String datasource, Shape shape, ApiCall api) {
 
         /** Creates a dataset from a query. */
-        public Dataset(String name, String query, String datasource, Shape shape) {
+        public Dataset(String name, SqlSource query, String datasource, Shape shape) {
             this(name, query, datasource, shape, null);
         }
 

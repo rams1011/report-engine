@@ -90,6 +90,20 @@ class CsvReportTest extends EngineFixture {
     }
 
     @Test
+    void textMayStandAroundPlaceholders() throws Exception {
+        write(TEMPLATE_FILE, "Through: {{YTD_END:MM/dd/yyyy}}\n\"Total: {{totals.WRITTEN_PREMIUM:#,##0.00}} USD\"\nCompany {{dwp.COMPANY_CD}}\n");
+        assertExit(SUCCESS, runAll7());
+        assertEquals("Through: 10/31/2026\r\n\"Total: 230,000.50 USD\"\r\nCompany 01\r\nCompany 02\r\n", csv());
+    }
+
+    @Test
+    void mistakesInTextWithPlaceholdersAreFound(CapturedOutput console) throws Exception {
+        write(TEMPLATE_FILE, "Run Date: {{UNKNOWN}}\n");
+        assertExit(INVALID, checkConfig());
+        assertOut(console, "line 1: {{UNKNOWN}}: UNKNOWN is not a parameter or a dataset");
+    }
+
+    @Test
     void aLineWithColumnsRepeatsWithoutABlock() throws Exception {
         // A line with a dataset's columns is written once per row, as a row is in an Excel template.
         write(TEMPLATE_FILE, "Company,Written premium\n{{dwp.COMPANY_CD}},{{dwp.WRITTEN_PREMIUM}}\nEnd\n");
