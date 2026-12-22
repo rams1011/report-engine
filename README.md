@@ -697,7 +697,7 @@ output:
 - **The result is always text**, also alone in a cell: Excel can't add it up, and it sorts as text. For a number or date that Excel can sort and calculate with, leave the format out and format the cell in Excel.
 - In a formula, put a formatted placeholder **inside quotes**. Outside them, as in `=SUM({{AMOUNT:0.00}}, 1)`, it would turn a number into text, so the template is refused.
 - An empty value (`NULL`) stays empty.
-- **Mistakes:** a misspelt format, such as `{{YTD_END:yyyy-ll}}`, gives exit code 3 with its sheet and cell, found by `--CHECK_CONFIG=true` and by a run before any query. A format on text, or a date format with hours on a `LocalDate`, is found when the file is filled: exit code 2, with the cell.
+- **Mistakes:** a misspelt format, such as `{{YTD_END:yyyy-ll}}`, or a name or marker that isn't valid, such as `{{1YEAR}}`, `{{COMPANY CD}}` or `{{#if}}`, gives exit code 3 with its sheet and cell, found by `--CHECK_CONFIG=true` and by a run before any query. A format on text, or a date format with hours on a `LocalDate`, is found when the file is filled: exit code 2, with the cell.
 
 ### 8.5 What doesn't move with the rows
 
@@ -1108,7 +1108,7 @@ Report data isn't logged, and `sensitive` values are hidden. Only the JSON file 
 | `is neither a number format such as 0.00 nor a date format`, exit code 3 | The format in the placeholder is misspelt ([Section 8.4](#84-numbers-dates-and-their-formats)) |
 | `a format is only for numbers and dates`, exit code 2 | The placeholder's value is text. Leave the format out, or convert the column in SQL |
 | `is '...', not a date in the pattern ...`, exit code 2 | The API sent a date in another format than the field's pattern in `dates`. Fix the pattern to match what the API sends |
-| `{{...}}` is still in the file | A space or hyphen in the name. A marker such as `{{#each}}` must be alone in its cell |
+| `is not a placeholder`, `must be alone in its cell`, `has a {{ without its }}`, exit code 3 | A space or hyphen in the name, a marker such as `{{#each dwp}}` next to other text, or a missing `}}` |
 | A total is too small | Its range must include the template's repeating rows: `SUM(C8:C11)` for QSALL7's premium and surcharge rows |
 | `The query of ... failed: ...` | SQL Server's own message follows; run the logged SQL on the database with the logged values |
 | `REPORT_ENV is not set` | Set it on the server, or pass `--REPORT_ENV` on a shared server ([Section 11](#11-environments)) |

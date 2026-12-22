@@ -108,8 +108,9 @@ class ConfigurationCheckTest extends EngineFixture {
 
     @Test
     void findsAMisspeltFormatInTheTemplateBeforeAnyQuery(CapturedOutput console) throws Exception {
-        templateCells("A2", "Through {{YTD_END:yyyy-ll}}");
+        templateCells("A2", "Through {{YTD_END:yyyy-ll}} {{1YEAR}}");
         assertExit(INVALID, checkConfig());
+        assertOut(console, "templates/quicksolver-all7-ytd.xlsx, NewSolutionData!A2: '{{1YEAR}}' is not a placeholder");
         assertOut(console, "templates/quicksolver-all7-ytd.xlsx, NewSolutionData!A2: {{YTD_END:yyyy-ll}}: 'yyyy-ll' is neither"
                 + " a number format such as 0.00 nor a date format such as yyyy-MM-dd");
         execute("DROP TABLE premium");

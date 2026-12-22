@@ -356,7 +356,7 @@ public class DefinitionValidator {
         } else {
             byte[] template = read(output.template(), "output.template", resources::read, problems);
             if (template != null) {
-                checkExcelFormats(output.template(), template, problems);
+                checkExcelTemplate(output.template(), template, problems);
             }
             if (output.csv() != null) {
                 problems.add("output.csv is only for type CSV");
@@ -388,10 +388,10 @@ public class DefinitionValidator {
         }
     }
 
-    /** Checks the formats of an Excel template's placeholders, such as {@code {{YTD_END:dd/MM/yyyy}}}. */
-    private static void checkExcelFormats(String name, byte[] template, List<String> problems) {
+    /** Checks an Excel template for misspelt names, block markers and formats, such as {@code {{1YEAR}}}. */
+    private static void checkExcelTemplate(String name, byte[] template, List<String> problems) {
         try {
-            ExcelTemplateEngine.formatProblems(new ByteArrayInputStream(template))
+            ExcelTemplateEngine.problems(new ByteArrayInputStream(template))
                     .forEach(problem -> problems.add(name + ", " + problem));
         } catch (TemplateException unreadable) {
             problems.add("output.template: " + unreadable.getMessage());
