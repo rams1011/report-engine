@@ -299,7 +299,7 @@ For a month without surcharges, row 14's message is shown instead of the surchar
 | `path` | | with `target`: folders below it, such as `all7/{REPORT_YEAR}` |
 | `folder` | `target` or `folder` | a complete folder of the report's own, such as `//fileserver/reports/{REPORT_ENV}/all7` |
 
-**Names** of parameters and datasets use letters, digits and `_`, don't start with a digit, and are each used once; case doesn't matter. `REPORT_ID`, `CONTROLM_ORDER_ID`, `CHECK_CONFIG`, `REPORT_ENV` and `REPORT_HOME` are reserved for the engine.
+**Names** of parameters and datasets use letters, digits and `_`, don't start with a digit, and are each used once; case doesn't matter. `REPORT_ID`, `CONTROLM_ORDER_ID`, `CHECK_CONFIG`, `REPORT_ENV`, `REPORT_HOME` and `REPORT_LOGS` are reserved for the engine.
 
 The engine refuses unknown keys and keys written twice, so a misspelt key is never silently ignored.
 
@@ -981,6 +981,7 @@ run-report.bat --REPORT_ID=QSALL7 --REPORT_YEAR=2026 --REPORT_MONTH=10 --CONTROL
 | `--CONTROLM_ORDER_ID` | optional; written to every log line |
 | `--REPORT_ENV` | only on a server that runs several environments |
 | `--REPORT_HOME` | optional; the engine's home folder for this job, the one with `config` and `logs`: the complete path of an existing folder, without a `\` at the end. It wins over the variable `REPORT_HOME` |
+| `--REPORT_LOGS` | optional; the folder for this job's log file ([Section 14](#14-logs)): a complete path, such as `E:\report-logs\finance`, without a `\` at the end. It wins over the variable `REPORT_LOGS` |
 | `--CHECK_CONFIG=true` | check instead of producing a report |
 
 A name that isn't one of the report's inputs, or that is given twice, stops the run with exit code 3.
@@ -992,6 +993,7 @@ A name that isn't one of the report's inputs, or that is given twice, stops the 
 | Variable | Default |
 |---|---|
 | `REPORT_HOME` | the batch file's folder: the one with `config`, `definitions` and `logs`. A job can pass `--REPORT_HOME` instead |
+| `REPORT_LOGS` | `logs` in the home folder. A job can pass `--REPORT_LOGS` instead |
 | `REPORT_JAR` | `report-engine.jar` next to the batch file |
 | `REPORT_JAVA_OPTS` | `-Xmx512m` |
 | `JAVA_HOME` | `java` from the path |
@@ -1006,14 +1008,14 @@ report-engine\
 |   |-- application.yaml
 |   `-- application-uat.yaml      only the environments this server may run
 |-- definitions\
-`-- logs\                         created by the engine
+`-- logs\                         created by the engine, unless REPORT_LOGS names another folder
 ```
 
 ---
 
 ## 14. Logs
 
-Each run writes one file in `logs`, such as `QSALL7_20261102-071500_9f2c1a7b.json`, with one JSON object per line in Elastic's format. The console shows the same lines as text, each with the run's IDs in brackets (the fields in the table below):
+Each run writes one file in `logs`, such as `QSALL7_20261102-071500_9f2c1a7b.json`, with one JSON object per line in Elastic's format. `REPORT_LOGS`, as a variable of the server or an argument of the job, names another folder, also on a share: `//server/share/folder`. The engine creates it if it is missing; each run still has its own file, so several jobs, reports and verticals can use the same folder. The console shows the same lines as text, each with the run's IDs in brackets (the fields in the table below):
 
 ```text
 2026-11-02 07:15:01 INFO  [trace.id=9f2c1a7b..., span.id=4f1c9a0e2b7d6c35, report.step=query dwp, report.id=QSALL7, controlm.order_id=0A1B2] Dataset dwp: 1204 rows in 0.8 s
@@ -1113,6 +1115,7 @@ Report data isn't logged, and `sensitive` values are hidden. Only the JSON file 
 | `The query of ... failed: ...` | SQL Server's own message follows; run the logged SQL on the database with the logged values |
 | `REPORT_ENV is not set` | Set it on the server, or pass `--REPORT_ENV` on a shared server ([Section 11](#11-environments)) |
 | `REPORT_HOME is '...'; it must be the complete path of an existing folder` | The job's `--REPORT_HOME` is wrong, or the engine's account can't see that folder. This run's log is in the server's own home folder |
+| `REPORT_LOGS is '...'; it must be the complete path of a folder ...` | The path isn't complete, or the engine's account can't create the folder or write to it. This run's log is in `logs` in the home folder |
 | `the job asks for environment dev, but this server only runs uat` | The job's `--REPORT_ENV` differs from the server's |
 | `Failed to get driver instance for jdbcUrl=jdbc:h2...` in IntelliJ | Tick the Maven profile `demo` and reload Maven |
 | Too many rows, exit code 2 | Raise `maxRows` and the memory in `REPORT_JAVA_OPTS`, or narrow the query |
@@ -1144,7 +1147,7 @@ For any failed run, find its `trace.id` in the console or Control-M output, and 
 
 **Build and test:** `mvn -Pdemo package` runs every test against H2 in SQL Server mode. `mvn package` builds the jar for the servers, without H2.
 
-**Test data:** every test uses the QuickSolver All7 YTD report and its data: the `premium` and `surcharge` tables, the datasets `dwp`, `surcharge` and `totals`, and the parameters `REPORT_YEAR`, `REPORT_MONTH` and `YTD_START` to `YTD_THROUGH`. `EngineFixture` sets it up, with copies of the demo's templates in `src/test/resources/templates`. A test that needs a different template changes a cell of that copy (`templateCells`). When a demo template changes, copy it there too, and to the template engine's `src/test/resources/templates`: its tests (`All7`) use the same report.
+**Test data:** every test uses the QuickSolver All7 YTD report and its data: the `premium` and `surcharge` tables, the datasets `dwp`, `surcharge` and `totals`, and the parameters `REPORT_YEAR`, `REPORT_MONTH` and `YTD_START` to `YTD_THROUGH`. `EngineFixture` sets it up, with copies of the demo's templates in `src/test/resources/templates`. A test that needs a different template changes a cell of that copy (`templateCells`). The schema is tested with every definition in `src/test/resources/definitions`; add a `.yaml` file there to have it checked too. No test needs the `demo` folder. When a demo template changes, copy it there too, and to the template engine's `src/test/resources/templates`: its tests (`All7`) use the same report.
 
 **The schema** (`schema/report-definition.schema.json`) must change with the definition format. `ReportDefinitionSchemaTest` fails if a key or choice is missing, or if the schema and the engine disagree about a mistake. In its patterns, write a backslash as `\x5C`: IntelliJ misreads an escaped one. Declare each key once, in its block's `properties`, and write every rule between keys as `not` (no `if`/`then`/`else`, `oneOf` or `anyOf` outside a `not`): IntelliJ suggests keys and values from every branch, whatever the data. The test checks this too.
 

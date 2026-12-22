@@ -47,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ReportDefinitionSchemaTest {
 
     private static final Path SCHEMA = Path.of("schema/report-definition.schema.json");
+    private static final Path DEFINITIONS = Path.of("src/test/resources/definitions");
 
     /** Uses every key of the format. */
     private static final String DEFINITION = """
@@ -129,11 +130,11 @@ class ReportDefinitionSchemaTest {
     }
 
     @Test
-    void theSchemaAcceptsEveryDemoReport() throws Exception {
-        // The files people open in IntelliJ: every demo report must be correct for the schema.
-        try (var files = Files.list(Path.of("demo/definitions/reports"))) {
+    void theSchemaAcceptsEveryTestDefinition() throws Exception {
+        // Whole files, as people write them in IntelliJ; a definition added to the folder is checked too.
+        try (var files = Files.walk(DEFINITIONS)) {
             List<Path> reports = files.filter(file -> file.toString().endsWith(".yaml")).sorted().toList();
-            assertFalse(reports.isEmpty(), "no demo reports");
+            assertFalse(reports.isEmpty(), "no definitions in " + DEFINITIONS);
             for (Path report : reports) {
                 assertEquals(List.of(), schema.validate(Files.readString(report), InputFormat.YAML), report.toString());
             }

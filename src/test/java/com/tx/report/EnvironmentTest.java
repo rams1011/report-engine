@@ -115,6 +115,38 @@ class EnvironmentTest extends EngineFixture {
     }
 
     @Test
+    void theLogsCanGoToAnotherFolder() throws Exception {
+        // The server's folder; the job's own wins. Both are created.
+        System.setProperty(ReportEngineApplication.LOGS_PROPERTY, home.resolve("server logs").toString());
+        assertExit(SUCCESS, runAll7());
+        assertEquals(1, files("server logs").size());
+        assertExit(SUCCESS, runAll7("--REPORT_LOGS=" + home.resolve("job/logs")));
+        assertExit(SUCCESS, checkConfig("--REPORT_LOGS=" + home.resolve("job/logs")));
+        assertEquals(2, files("job/logs").size());
+        assertEquals(1, files("server logs").size());
+        assertFalse(Files.exists(home.resolve("logs")));
+    }
+
+    @Test
+    void aFailedStartIsLoggedInThatFolderToo() throws Exception {
+        assertExit(INVALID, runAll7("--REPORT_LOGS=" + home.resolve("job logs"), "--REPORT_ENV=other"));
+        assertEquals(1, files("job logs").size());
+        assertFalse(Files.exists(home.resolve("logs")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"logs", "C:/a|b", "FILE"})
+    void aLogFolderMustBeUsable(String folder, CapturedOutput console) throws Exception {
+        // FILE: a file is in the way.
+        String logs = folder.equals("FILE") ? Files.createFile(home.resolve("taken")).toString() : folder;
+        assertExit(INVALID, runAll7("--REPORT_LOGS=" + logs));
+        String message = "REPORT_LOGS is '" + logs + "'; it must be the complete path of a folder that the engine's account can write to";
+        assertConsole(console, message);
+        assertTrue(log().get(0).at("/message").asString().contains(message), "logged in the home folder: " + log());
+        assertNoReport();
+    }
+
+    @Test
     void anUnknownDestinationIsFoundBeforeAnyQueryRuns(CapturedOutput console) throws Exception {
         writeReport(ALL7_YTD, DEFINITION.replace(FINANCE_REPORTS, "OTHER"));
         assertExit(INVALID, runAll7());

@@ -171,7 +171,7 @@ abstract class EngineFixture {
     @AfterEach
     void tearDown() throws Exception {
         for (String property : List.of(ReportEngineApplication.HOME_PROPERTY, ReportEngineApplication.ENVIRONMENT_PROPERTY,
-                "spring.profiles.active")) {
+                ReportEngineApplication.LOGS_PROPERTY, "spring.profiles.active")) {
             System.clearProperty(property);
         }
         database.close();

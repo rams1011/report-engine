@@ -42,6 +42,10 @@ public class ReportEngineApplication {
     public static final String ENVIRONMENT_PROPERTY = "report.env";
     /** The environment variable of a server that belongs to one environment. */
     public static final String ENVIRONMENT_VARIABLE = "REPORT_ENV";
+    /** System property with the server's log folder, which wins over {@link #LOGS_VARIABLE}. */
+    static final String LOGS_PROPERTY = "report.logs";
+    /** The environment variable with the server's log folder; without it, logs are in the home folder. */
+    private static final String LOGS_VARIABLE = "REPORT_LOGS";
 
     private static final String CONFIG_FOLDER = "config";
     private static final String LOG_FOLDER = "logs";
@@ -82,9 +86,11 @@ public class ReportEngineApplication {
         // One file per run: several processes cannot safely write to the same one.
         String logName = commandLine.checkConfig() ? CHECK_LOG_NAME
                 : commandLine.reportId() == null ? UNKNOWN_LOG_NAME : commandLine.reportId();
-        Path logFile = home.resolve(LOG_FOLDER).resolve(logName + "_" + LocalDateTime.now().format(FILE_TIME) + "_"
+        // A wrong log folder is reported by start() too, in the home folder's log.
+        Optional<Path> logFolder = logFolder(commandLine);
+        Path logFile = logFolder.orElseGet(() -> home.resolve(LOG_FOLDER)).resolve(logName + "_" + LocalDateTime.now().format(FILE_TIME) + "_"
                 + traceId.substring(0, TRACE_ID_IN_FILE_NAME) + LOG_EXTENSION);
-        try (ConfigurableApplicationContext context = start(home, logFile, commandLine)) {
+        try (ConfigurableApplicationContext context = start(home, logFile, logFolder.isPresent(), commandLine)) {
             return run(context, commandLine, traceId).code();
         } catch (Exception failure) {
             // Spring has logged the details, unless it failed before logging was set up.
@@ -97,11 +103,16 @@ public class ReportEngineApplication {
         }
     }
 
-    /** Starts Spring with the environment's settings and the run's own log file. */
-    private static ConfigurableApplicationContext start(Path home, Path logFile, CommandLine commandLine) {
+    /** Starts Spring with the environment's settings and the run's own log file, unless its log folder can't be used. */
+    private static ConfigurableApplicationContext start(Path home, Path logFile, boolean ownLogFolder, CommandLine commandLine) {
         if (commandLine.home() != null && jobHome(commandLine).isEmpty()) {
             throw ReportException.invalid("REPORT_HOME is '" + commandLine.home() + "'; it must be the complete path of an"
                     + " existing folder, the one with " + CONFIG_FOLDER);
+        }
+        String logs = logSetting(commandLine);
+        if (logs != null && !ownLogFolder) {
+            throw ReportException.invalid("REPORT_LOGS is '" + logs + "'; it must be the complete path of a folder that the"
+                    + " engine's account can write to");
         }
         SpringApplication application = new SpringApplication(ReportEngineApplication.class);
         // Arguments are report parameters only; they must never change the engine's settings.
@@ -127,6 +138,29 @@ public class ReportEngineApplication {
             return Optional.ofNullable(commandLine.home()).map(Path::of)
                     .filter(folder -> folder.isAbsolute() && Files.isDirectory(folder)).map(Path::normalize);
         } catch (InvalidPathException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    /** Returns the log folder the job or else the server asks for; {@code null} for none. */
+    private static String logSetting(CommandLine commandLine) {
+        String logs = commandLine.logs() != null ? commandLine.logs()
+                : System.getProperty(LOGS_PROPERTY, System.getenv(LOGS_VARIABLE));
+        return Text.isBlank(logs) ? null : logs.strip();
+    }
+
+    /** Returns the log folder that is asked for, created if needed; empty for none or one that can't be used. */
+    private static Optional<Path> logFolder(CommandLine commandLine) {
+        String logs = logSetting(commandLine);
+        try {
+            if (logs == null || !Path.of(logs).isAbsolute()) {
+                return Optional.empty();
+            }
+            Path folder = Files.createDirectories(Path.of(logs).normalize());
+            // Only writing shows that a share or a protected folder can be written to.
+            Files.delete(Files.createTempFile(folder, "write-check", null));
+            return Optional.of(folder);
+        } catch (IOException | InvalidPathException | SecurityException unusable) {
             return Optional.empty();
         }
     }

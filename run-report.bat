@@ -8,6 +8,8 @@ rem                     On a server that runs several, leave it out and pass --R
 rem Optional ones:
 rem   REPORT_HOME       folder holding config\ and logs\   (default: this file's folder)
 rem                     A job can pass --REPORT_HOME=D:\report instead, which wins.
+rem   REPORT_LOGS       folder for the log files           (default: logs\ in REPORT_HOME)
+rem                     A job can pass --REPORT_LOGS=E:\report-logs instead, which wins.
 rem   REPORT_JAR        the application                    (default: report-engine.jar next to this file)
 rem   REPORT_JAVA_OPTS  Java settings                      (default: -Xmx512m)
 setlocal DisableDelayedExpansion
